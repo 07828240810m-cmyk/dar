@@ -58,6 +58,7 @@ class FirebaseCloudPlatformRepository(
         private const val KEY_LOCAL_TOTAL_SECONDS = "local_usage_total_seconds"
         private const val KEY_LOCAL_TOOL_COUNTS = "local_tool_counts_json"
         private const val KEY_UNLOCKED_TOOLS_CSV = "local_unlocked_tools_csv"
+        private const val KEY_SAVED_BACKUP_PASSWORD = "saved_backup_password_local"
 
         const val COL_APP_CONFIG = "app_config"
         const val DOC_REMOTE_CONTROL = "remote_control"
@@ -684,6 +685,7 @@ class FirebaseCloudPlatformRepository(
                     )
                 )
                 .await()
+            rememberBackupPassword(password)
             Result.success(account)
         } catch (e: CancellationException) {
             throw e
@@ -733,6 +735,7 @@ class FirebaseCloudPlatformRepository(
 
             if (account.ownerUid == uid) {
                 rememberAccountKey(key)
+                rememberBackupPassword(password)
             }
             Result.success(plainJson)
         } catch (e: CancellationException) {
@@ -2406,4 +2409,13 @@ class FirebaseCloudPlatformRepository(
             Result.failure(e)
         }
     }
+
+    fun rememberBackupPassword(password: String) {
+        if (password.length >= 4) {
+            prefs.edit().putString(KEY_SAVED_BACKUP_PASSWORD, password).apply()
+        }
+    }
+
+    fun getRememberedBackupPassword(): String? =
+        prefs.getString(KEY_SAVED_BACKUP_PASSWORD, null)?.takeIf { it.length >= 4 }
 }

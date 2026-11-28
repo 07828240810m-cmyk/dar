@@ -5,14 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.example.model.Student
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.content
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
 data class ParsedGradeCandidate(
     val id: String,
@@ -37,19 +37,34 @@ object OcrAndImportHelper {
             .lowercase()
     }
 
-    suspend fun recognizeTextFromBitmap(bitmap: Bitmap): Result<String> = suspendCoroutine { cont ->
-        try {
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val image = InputImage.fromBitmap(bitmap, 0)
-            recognizer.process(image)
-                .addOnSuccessListener { visionText ->
-                    cont.resume(Result.success(visionText.text))
+    private val ocrModel by lazy {
+        Firebase.ai.generativeModel("gemini-3.8-flash")
+    }
+
+    suspend fun recognizeTextFromBitmap(bitmap: Bitmap): Result<String> {
+        return try {
+            val extracted = withTimeout(60_000L) {
+                val prompt = content {
+                    image(bitmap)
+                    text(
+                        "استخرج النصوص العربية والإنجليزية من هذه الصورة بدقة تامة (خصوصاً أسماء الطلبة والدرجات والجداول). " +
+                            "أعد كل سطر في سطر مستقل. إذا كان هناك اسم طالب ودرجة في نفس الصف، اكتبهما بصيغة: " +
+                            "الاسم الكامل\\tالدرجة (أو الاسم فقط إذا لم توجد درجة). " +
+                            "لا تضف مقدمات أو شروحات أو علامات Markdown مثل ```."
+                    )
                 }
-                .addOnFailureListener { ex ->
-                    cont.resume(Result.failure(ex))
-                }
-        } catch (ex: Exception) {
-            cont.resume(Result.failure(ex))
+                val response = ocrModel.generateContent(prompt)
+                response.text?.trim().orEmpty()
+            }
+            if (extracted.isBlank()) {
+                Result.failure(IllegalStateException("لم يُعثر على نص واضح في الصورة"))
+            } else {
+                Result.success(extracted)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -356,5 +371,29 @@ object OcrAndImportHelper {
             }
         }
         return if (bestScore > 0) bestStudent else students.getOrNull(lineIndex)
+    }
+
+    fun parseTabularRows(rawText: String): List<List<String>> {
+        return rawText.lines()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .map { line ->
+                val splitter = when {
+                    line.contains('\t') -> Regex("\t")
+                    line.contains(';') -> Regex(";")
+                    line.contains('؛') -> Regex("؛")
+                    line.contains('|') -> Regex("\\|")
+                    else -> Regex(",")
+                }
+                line.split(splitter).map { it.trim().trim('"') }
+            }
+            .filter { cols -> cols.any { it.isNotBlank() } }
+    }
+
+    fun parseScoreCell(raw: String): Double? {
+        val cleaned = normalizeDigits(raw).trim()
+            .replace("٫", ".")
+            .replace(",", ".")
+        return cleaned.toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
     }
 }

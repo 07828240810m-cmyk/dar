@@ -497,9 +497,9 @@ fun ReferralAndRatingDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("رصيد نقاطك الحالي", fontWeight = FontWeight.Bold)
+                                Text("رصيد جواهرك ونقاطك", fontWeight = FontWeight.Bold)
                                 Text(
-                                    "${teacherAccount?.points ?: 0} نقطة ★",
+                                    "${teacherAccount?.points ?: 0} 💎",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = GoldBright,
                                     fontWeight = FontWeight.ExtraBold

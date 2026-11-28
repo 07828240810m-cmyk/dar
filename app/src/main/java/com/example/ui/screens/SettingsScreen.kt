@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +55,7 @@ import com.example.ui.components.visualSpec
 import com.example.ui.theme.AppFontOption
 import com.example.ui.theme.AppTextTone
 import com.example.ui.theme.DangerRed
+import com.example.ui.theme.InfoBlue
 import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.ThemePalette
@@ -868,13 +871,79 @@ fun SettingsScreen(
                                     onUpdateProfile(
                                         state.profile.copy(
                                             isDarkMode = it,
-                                            themePalette = ThemePalette.DESIGN_7_MIDNIGHT_NEON,
                                             textTone = AppTextTone.AUTO
                                         )
                                     )
                                 },
                                 modifier = Modifier.testTag("settings_dark_mode_switch")
                             )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "قوالب ألوان التطبيق الجاهزة (الأخضر النعناعي الافتراضي أو غيره):",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("settings_palette_picker_row")
+                            ) {
+                                items(ThemePalette.entries, key = { it.id }) { pal ->
+                                    val isSel = state.profile.themePalette == pal && !state.profile.useSpecialtyTheme
+                                    val swatchPrimary = if (state.profile.isDarkMode) pal.darkPrimary else pal.lightPrimary
+                                    val swatchBg = if (state.profile.isDarkMode) pal.darkBg else pal.lightBg
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isSel) swatchPrimary.copy(alpha = 0.16f) else ext.cardSecondary,
+                                        border = BorderStroke(
+                                            width = if (isSel) 2.dp else 1.dp,
+                                            color = if (isSel) swatchPrimary else ext.borderSubtle
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                onUpdateProfile(
+                                                    state.profile.copy(
+                                                        themePalette = pal,
+                                                        useSpecialtyTheme = false,
+                                                        customColorsEnabled = false,
+                                                        isDarkMode = pal.prefersDarkByDefault,
+                                                        textTone = AppTextTone.AUTO
+                                                    )
+                                                )
+                                            }
+                                            .testTag("settings_palette_${pal.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchBg)
+                                                    .padding(3.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                        .background(swatchPrimary)
+                                                )
+                                            }
+                                            Text(
+                                                text = pal.titleAr,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                color = if (isSel) swatchPrimary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Row(

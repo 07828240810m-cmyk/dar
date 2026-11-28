@@ -577,4 +577,257 @@ test("Shared PDF study guides: strictly PDF, chunked upload, download count, and
   await assertSucceeds(userDb.collection("study_guides").doc("guide_1").delete());
 });
 
+test("Booklet Designer projects and templates vault: owner-only isolation and validation", async () => {
+  const userDb = testEnv.authenticatedContext(REGULAR_UID, {
+    email: "t1@example.com",
+    email_verified: true,
+  }).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID, {
+    email: "t2@example.com",
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 2000);
+
+  // Owner can create, update, list, and delete own booklet project
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").doc("bk_1").set({
+      projectId: "bk_1",
+      ownerUid: REGULAR_UID,
+      title: "ملزمة الفيزياء الذكية",
+      subjectName: "الفيزياء",
+      gradeTitle: "الثالث المتوسط",
+      pageCount: 4,
+      payloadJson: "{\"id\":\"bk_1\",\"pages\":[]}",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").doc("bk_1").update({
+      title: "ملزمة الفيزياء المحدثة",
+      pageCount: 6,
+      payloadJson: "{\"id\":\"bk_1\",\"pages\":[1,2]}",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").get()
+  );
+
+  // Another teacher cannot read or write owner's booklet project
+  await assertFails(
+    otherDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").doc("bk_1").get()
+  );
+  await assertFails(
+    otherDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").doc("bk_1").delete()
+  );
+
+  // Owner can create & manage template vault item
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_templates").doc("tpl_1").set({
+      templateId: "tpl_1",
+      ownerUid: REGULAR_UID,
+      name: "قالب المسائل الفيزيائية",
+      categoryTitle: "المسائل",
+      payloadJson: "{\"id\":\"tpl_1\",\"elements\":[]}",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    otherDb.collection("users").doc(REGULAR_UID).collection("booklet_templates").get()
+  );
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_templates").doc("tpl_1").delete()
+  );
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("booklet_projects").doc("bk_1").delete()
+  );
+});
+
+test("Remote control notify scope, APK share name, and emoji reactions on notifications/chat/guides", async () => {
+  const adminDb = testEnv.authenticatedContext(BOOTSTRAP_ADMIN_UID, {
+    email: BOOTSTRAP_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const userDb = testEnv.authenticatedContext(REGULAR_UID, {
+    email: "t1@example.com",
+    email_verified: true,
+  }).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID, {
+    email: "t2@example.com",
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 2000);
+
+  // Admin can update remote_control with new fields
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("remote_control").set({
+      maintenanceEnabled: false,
+      maintenanceMessage: "صيانة",
+      disabledTools: [],
+      pointsRequiredTools: { STUDENT_SEARCH: 25 },
+      seasonalTheme: "NONE",
+      defaultAccessMode: "OPEN",
+      defaultTrialDays: 7,
+      adminNotifyScope: "SPECIFIC_SECTION",
+      adminNotifyTargetSection: "STUDENT_SEARCH",
+      defaultShareApkName: "رفيق_المدرس_المطور",
+      reactionsEnabled: true,
+      updatedBy: BOOTSTRAP_ADMIN_UID,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Admin creates active notification, teacher can add reactions ONLY (cannot edit title)
+  await assertSucceeds(
+    adminDb.collection("admin_notifications").doc("notif_react").set({
+      title: "إشعار اختبار التفاعل",
+      body: "مرحباً بكم",
+      priority: "NORMAL",
+      targetType: "ALL",
+      targetSection: "STUDY_GUIDES",
+      active: true,
+      authorUid: BOOTSTRAP_ADMIN_UID,
+      sentAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    otherDb.collection("admin_notifications").doc("notif_react").update({
+      reactions: { "❤️": [OTHER_UID] },
+    })
+  );
+  await assertFails(
+    otherDb.collection("admin_notifications").doc("notif_react").update({
+      title: "عنوان مزور",
+      reactions: { "❤️": [OTHER_UID] },
+    })
+  );
+
+  // Chat message reaction by another user succeeds while altering messageText fails
+  await assertSucceeds(
+    userDb.collection("teacher_chat_messages").doc("msg_react").set({
+      senderUid: REGULAR_UID,
+      senderName: "أ. علي",
+      specialtyId: "biology",
+      gradeId: "first",
+      messageText: "السلام عليكم",
+      expiresAtMillis: Date.now() + 86400000,
+      createdAt: past,
+    })
+  );
+  await assertSucceeds(
+    otherDb.collection("teacher_chat_messages").doc("msg_react").update({
+      reactions: { "👍": [OTHER_UID] },
+    })
+  );
+  await assertFails(
+    otherDb.collection("teacher_chat_messages").doc("msg_react").update({
+      messageText: "تعديل غير مصرح",
+      reactions: { "👍": [OTHER_UID] },
+    })
+  );
+
+  // Study guide reaction by non-owner succeeds
+  await assertSucceeds(
+    userDb.collection("study_guides").doc("guide_react").set({
+      title: "ملزمة الأحياء",
+      subjectTitle: "الأحياء",
+      gradeId: "first",
+      uploaderUid: REGULAR_UID,
+      teacherName: "أ. علي",
+      description: "ملخص",
+      fileName: "bio.pdf",
+      mimeType: "application/pdf",
+      fileSizeBytes: 1500,
+      chunkCount: 1,
+      downloadCount: 0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    otherDb.collection("study_guides").doc("guide_react").update({
+      reactions: { "🌹": [OTHER_UID] },
+    })
+  );
+});
+
+test("User ledger_sync/latest: UID isolation, size & validation, and non-latest rejection", async () => {
+  const userDb = testEnv.authenticatedContext(REGULAR_UID, {
+    email: "teacher@school.com",
+  }).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID, {
+    email: "other@school.com",
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext(BOOTSTRAP_ADMIN_UID, {
+    email: BOOTSTRAP_ADMIN_EMAIL,
+  }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const past = new Date(Date.now() - 5000);
+  const validSha = "a".repeat(64);
+  const validSyncPayload = {
+    syncId: "latest",
+    ownerUid: REGULAR_UID,
+    encryptedBlob: "encrypted_auto_sync_payload_1234567890",
+    checksumSha256: validSha,
+    saltHex: "0123456789abcdef0123456789abcdef",
+    studentCount: 120,
+    gradedCount: 340,
+    localMutationMillis: 1730000000000,
+    appVersionCode: 1,
+    updatedAt: past,
+  };
+
+  // Owner succeeds creating/reading/updating ledger_sync/latest
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").set(validSyncPayload)
+  );
+  await assertSucceeds(
+    userDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").get()
+  );
+
+  // Other user & unauthenticated & even admin cannot read or write another user's private ledger_sync
+  await assertFails(
+    otherDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").get()
+  );
+  await assertFails(
+    otherDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").set({
+      ...validSyncPayload,
+      ownerUid: OTHER_UID,
+    })
+  );
+  await assertFails(
+    adminDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").get()
+  );
+
+  // Non-'latest' docId rejected
+  await assertFails(
+    userDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("backup2").set(validSyncPayload)
+  );
+
+  // Invalid checksum length rejected
+  await assertFails(
+    userDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").set({
+      ...validSyncPayload,
+      checksumSha256: "short",
+    })
+  );
+
+  // Extra field rejected
+  await assertFails(
+    userDb.collection("users").doc(REGULAR_UID).collection("ledger_sync").doc("latest").set({
+      ...validSyncPayload,
+      extraField: true,
+    })
+  );
+});
+
+
+
 

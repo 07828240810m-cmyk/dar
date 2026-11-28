@@ -651,7 +651,7 @@ object ExportManager {
         val message: String = savedLocationDisplay
     )
 
-    private fun saveToRafiqDownloadsFolder(
+    fun saveToRafiqDownloadsFolder(
         context: Context,
         fileName: String,
         mimeType: String,

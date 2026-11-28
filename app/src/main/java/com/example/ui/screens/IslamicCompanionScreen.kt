@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,7 +37,6 @@ import com.example.ui.components.neonTapFeedback
 import com.example.ui.components.rememberNeonTapController
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalExtendedColors
-import com.example.utils.FloatingDhikrOverlayManager
 import com.example.utils.HapticFeedbackHelper
 import com.example.utils.OfflinePrayerCalculator
 
@@ -66,7 +62,7 @@ fun IslamicCompanionScreen(
     BackHandler { onBack() }
     val p = state.profile
     var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("القرآن الكريم", "الأذكار والتسبيح", "مواقيت الصلاة", "النافذة العائمة")
+    val tabs = listOf("القرآن الكريم", "الأذكار والتسبيح", "مواقيت الصلاة")
 
     Column(
         modifier = Modifier
@@ -115,14 +111,10 @@ fun IslamicCompanionScreen(
                 profile = p,
                 onUpdateProfile = onUpdateProfile
             )
-            2 -> OfflinePrayerTimesSection(
+            else -> OfflinePrayerTimesSection(
                 settings = p.prayerSettings,
                 onUpdateSettings = onUpdatePrayerSettings,
                 onDetectGps = onDetectGpsLocation
-            )
-            else -> FloatingDhikrSettingsSection(
-                profile = p,
-                onUpdateProfile = onUpdateProfile
             )
         }
     }
@@ -417,117 +409,6 @@ private fun OfflinePrayerTimesSection(
                                 onUpdateSettings(next)
                             }
                         )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingDhikrSettingsSection(
-    profile: TeacherProfile,
-    onUpdateProfile: (TeacherProfile) -> Unit
-) {
-    val ext = LocalExtendedColors.current
-    val previewTap = rememberNeonTapController()
-    val context = LocalContext.current
-    var customText by remember(profile.floatingDhikrCustomText) { mutableStateOf(profile.floatingDhikrCustomText) }
-    val hasOverlayPerm = FloatingDhikrOverlayManager.canDrawOverlays(context)
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .neonCardGlow(MaterialTheme.colorScheme.primary, ext.neonGlowEnabled, 20.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("النافذة المنبثقة الإيمانية (خارج التطبيق)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "تظهر نافذة عائمة أنيقة بخلفية بيضاء وحواف منحنية بإطار أخضر غامق وخط عربي أسود مزخرف، مع إمكانية سحبها وتحريكها فوق التطبيقات.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (!hasOverlayPerm) {
-                        Button(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("تفعيل إذن الظهور فوق التطبيقات")
-                        }
-                    } else {
-                        Text("✓ إذن الظهور فوق التطبيقات مفعّل", color = Color(0xFF2ED573), fontWeight = FontWeight.Bold)
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("تفعيل الظهور التلقائي الدوري", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = profile.floatingDhikrEnabled,
-                            onCheckedChange = {
-                                onUpdateProfile(profile.copy(floatingDhikrEnabled = it, floatingDhikrCustomText = customText))
-                            }
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = customText,
-                        onValueChange = { customText = it },
-                        label = { Text("الذكر أو الآية المعروضة") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 30, 60, 120).forEach { mins ->
-                            FilterChip(
-                                selected = profile.floatingDhikrIntervalMinutes == mins,
-                                onClick = {
-                                    onUpdateProfile(
-                                        profile.copy(
-                                            floatingDhikrIntervalMinutes = mins,
-                                            floatingDhikrCustomText = customText
-                                        )
-                                    )
-                                },
-                                label = { Text("كل $mins د") }
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            previewTap.trigger()
-                            onUpdateProfile(profile.copy(floatingDhikrCustomText = customText))
-                            FloatingDhikrOverlayManager.showDhikrWindow(
-                                context = context,
-                                title = "النافذة الإيمانية",
-                                dhikrText = customText.ifBlank { profile.floatingDhikrCustomText }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .neonTapFeedback(
-                                controller = previewTap,
-                                glowColor = MaterialTheme.colorScheme.primary,
-                                cornerRadius = 24.dp
-                            )
-                            .testTag("preview_floating_dhikr_btn")
-                    ) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("حفظ ومعاينة النافذة المنبثقة الآن")
                     }
                 }
             }

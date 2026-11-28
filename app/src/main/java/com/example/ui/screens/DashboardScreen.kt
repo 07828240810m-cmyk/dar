@@ -70,6 +70,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.utils.*
 import java.io.File
+import java.util.Locale
 
 enum class ToolRoute(
     val titleAr: String,
@@ -142,6 +143,14 @@ enum class ToolRoute(
         "صمّم ورقة أسئلة امتحان كاملة بترويسة المدرسة، أفرع وتنسيقات جاهزة، إدخال آيات قرآنية بالرسم العثماني مع رقم الصفحة، وتحكم كامل بالخطوط والألوان وتصدير PDF.",
         Icons.Filled.EditNote,
         GoldBright
+    ),
+    BOOKLET_DESIGNER(
+        "مصمم الملازم الاحترافي A4",
+        "مصمم الملازم",
+        "50 خط عربي + معادلات علمية + رسام ذكي + قص PDF + مزامنة وتصدير",
+        "استوديو متكامل لتصميم الملازم بحجم A4 عمودي: 50 خطاً عربياً و10 إنكليزية، المراعي بعدة أوزان، معادلات الفيزياء والكيمياء، الرسام الذكي، استقطاع PDF، الجداول والخرائط الذهنية، ملزمة المراجعة، والتصدير PDF/صور.",
+        Icons.Filled.AutoStories,
+        TurquoiseBright
     ),
     VAULT_EXTRACTOR(
         "مستخرج النصوص والحافظة السرية",
@@ -461,382 +470,333 @@ fun DashboardScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp)
+            .testTag("dashboard_lazy_column"),
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Wavy Specialty Header Card (Teacher Name by Specialty + Gear & Day/Night + Top Next Period Slot)
+        // 1A. Classic Hero Wave Teacher Identity Card
         item {
-            AnimatedVisibility(
-                visible = bannerVisible,
-                enter = fadeIn(tween(360)) + scaleIn(
-                    initialScale = 0.96f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
-                )
+            val specialtyLabel = state.profile.subjectName.ifBlank { state.profile.subjectSpecialty.titleAr }
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Transparent,
+                border = BorderStroke(
+                    width = if (neonEnabled) 1.4.dp else 1.dp,
+                    color = primaryAccent.copy(alpha = if (neonEnabled) 0.55f else 0.25f)
+                ),
+                shadowElevation = if (neonEnabled) 10.dp else 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neonCardGlow(primaryAccent, neonEnabled, 24.dp, alphaFactor = 0.30f)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(
-                        width = if (hasLessonNow || neonEnabled) 1.6.dp else 1.dp,
-                        color = if (hasLessonNow) primaryAccent.copy(alpha = glowAlpha)
-                        else ext.headerWaveAccent.copy(alpha = if (neonEnabled) 0.55f else 0.25f)
-                    ),
-                    shadowElevation = if (neonEnabled) 10.dp else 4.dp,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .neonCardGlow(ext.headerWaveAccent, neonEnabled, 24.dp, alphaFactor = 0.30f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(ext.headerWaveStart, ext.headerWaveEnd)
-                                )
-                            )
-                            .drawBehind {
-                                val w = size.width
-                                val h = size.height
-                                // Wavy curved accent swoosh matching screenshots 7, 9, 5, 6
-                                val wavePath = Path().apply {
-                                    moveTo(0f, h * 0.28f)
-                                    cubicTo(
-                                        w * 0.25f, 0f,
-                                        w * 0.72f, h * 0.48f,
-                                        w, h * 0.14f
-                                    )
-                                    lineTo(w, 0f)
-                                    lineTo(0f, 0f)
-                                    close()
-                                }
-                                drawPath(
-                                    wavePath,
-                                    color = ext.headerWaveAccent.copy(alpha = 0.14f)
-                                )
-                                drawCircle(
-                                    color = secondaryAccent.copy(alpha = 0.12f * ambientDrift),
-                                    radius = size.maxDimension * 0.22f,
-                                    center = Offset(w * 0.12f, h * 0.85f)
-                                )
-                                listOf(0.24f, 0.38f).forEach { factor ->
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.06f),
-                                        radius = size.maxDimension * factor,
-                                        center = Offset(w * 0.90f, h * 0.16f),
-                                        style = Stroke(width = 1.2.dp.toPx())
-                                    )
-                                }
+                        .background(Brush.horizontalGradient(listOf(ext.headerWaveStart, ext.headerWaveEnd)))
+                        .drawBehind {
+                            val w = size.width
+                            val h = size.height
+                            val wavePath = Path().apply {
+                                moveTo(0f, h * 0.65f)
+                                cubicTo(w * 0.28f, h * 0.30f, w * 0.62f, h * 0.95f, w, h * 0.45f)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
                             }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            drawPath(
+                                path = wavePath,
+                                color = ext.headerWaveAccent.copy(alpha = 0.28f)
+                            )
+                            drawCircle(
+                                color = primaryAccent.copy(alpha = 0.14f * ambientDrift),
+                                radius = h * 0.52f,
+                                center = Offset(w * 0.88f, h * 0.28f)
+                            )
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            // Top Bar Row: Specialty Emblem (Start/Right) - Teacher Name & Specialty (Center) - Gear & Theme Toggle (End/Left)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { showNameDialog = true }
+                                    .padding(vertical = 2.dp)
                             ) {
-                                // Specialty Circular Emblem Badge
                                 Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF07152B).copy(alpha = 0.65f),
-                                    border = BorderStroke(1.6.dp, ext.headerWaveAccent.copy(alpha = 0.85f)),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .clickable { showNameDialog = true }
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = primaryAccent.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.2.dp, primaryAccent.copy(alpha = 0.7f)),
+                                    modifier = Modifier.size(46.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = state.profile.subjectSpecialty.visualSpec().primaryIcon,
                                             contentDescription = state.profile.subjectSpecialty.titleAr,
-                                            tint = ext.headerWaveAccent,
-                                            modifier = Modifier.size(26.dp)
+                                            tint = if (isDark) primaryAccent else Color.White,
+                                            modifier = Modifier.size(25.dp)
                                         )
                                     }
                                 }
-
-                                // Centered Teacher Name By Specialty
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { showNameDialog = true }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    val specialtyLabel = state.profile.subjectName.ifBlank { state.profile.subjectSpecialty.titleAr }
-                                    val isBlackMintTheme = ext.paletteId == ThemePalette.BLACK_NEON_MINT.id && isDark
-                                    Text(
-                                        text = if (state.profile.teacherName.isNotBlank()) {
-                                            "أ. ${state.profile.teacherName}"
-                                        } else {
-                                            "أدوات مدرس $specialtyLabel"
-                                        },
-                                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isBlackMintTheme) Color(0xFF02C39A) else Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(16.dp)
-                                                .height(1.5.dp)
-                                                .background(ext.headerWaveAccent.copy(alpha = 0.7f))
-                                        )
                                         Text(
-                                            text = "مدرس $specialtyLabel • ${state.profile.preferredGrade.shortAr}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = ext.headerWaveAccent,
-                                            fontWeight = FontWeight.Bold,
+                                            text = if (state.profile.teacherName.isNotBlank()) {
+                                                "أ. ${state.profile.teacherName}"
+                                            } else {
+                                                "رفيق المدرس"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Box(
-                                            modifier = Modifier
-                                                .width(16.dp)
-                                                .height(1.5.dp)
-                                                .background(ext.headerWaveAccent.copy(alpha = 0.7f))
-                                        )
-                                    }
-                                    if (currentRankTitle.isNotBlank()) {
-                                        Spacer(Modifier.height(3.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = GoldBright.copy(alpha = 0.22f),
-                                            border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.85f))
-                                        ) {
-                                            Text(
-                                                text = "★ $currentRankTitle",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = GoldBright,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Settings Gear + Day/Night + Edit Icon Cluster
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        IconButton(
-                                            onClick = onToggleDarkMode,
-                                            modifier = Modifier.fillMaxSize().testTag("dashboard_theme_toggle")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                                contentDescription = "تبديل الوضع الليلي والنهاري",
-                                                tint = ext.headerWaveAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        IconButton(
-                                            onClick = { showNameDialog = true },
-                                            modifier = Modifier.fillMaxSize().testTag("edit_teacher_name_btn")
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Edit,
-                                                contentDescription = "تعديل الهوية والاختصاص",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (unreadNotificationsCount > 0) ext.headerWaveAccent else Color.White.copy(alpha = 0.30f)
-                                        ),
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            IconButton(
-                                                onClick = onOpenNotificationsInbox,
-                                                modifier = Modifier.fillMaxSize().testTag("dashboard_notifications_btn")
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (unreadNotificationsCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications,
-                                                    contentDescription = "صندوق الإشعارات",
-                                                    tint = if (unreadNotificationsCount > 0) ext.headerWaveAccent else Color.White,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            if (unreadNotificationsCount > 0) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(5.dp)
-                                                        .size(9.dp)
-                                                        .clip(CircleShape)
-                                                        .background(DangerRed)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        IconButton(
-                                            onClick = { onOpenTool(ToolRoute.SETTINGS) },
-                                            modifier = Modifier.fillMaxSize().testTag("header_settings_btn")
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Settings,
-                                                contentDescription = "الإعدادات",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Top Dedicated Next Period & Live Lesson Slot (Current = Yellow, Next = Light Green, Past = Light Red)
-                            val lessonStatusCurrentYellow = Color(0xFFFACC15)
-                            val lessonStatusNextGreen = Color(0xFF86EFAC)
-                            val lessonStatusPastRed = Color(0xFFFCA5A5)
-                            val nextBannerTap = rememberNeonTapController()
-                            val slotAccent = when {
-                                hasLessonNow -> lessonStatusCurrentYellow
-                                bannerInfo.hasNextPeriod -> lessonStatusNextGreen
-                                myWeeklyLessons.isNotEmpty() -> lessonStatusPastRed
-                                else -> ext.headerWaveAccent
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color(0xFF061329).copy(alpha = 0.78f),
-                                border = BorderStroke(
-                                    width = if (hasLessonNow || neonEnabled) 1.5.dp else 1.dp,
-                                    color = slotAccent.copy(alpha = if (hasLessonNow) glowAlpha else 0.72f)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .neonTapFeedback(nextBannerTap, slotAccent, 16.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { nextBannerTap.trigger { onOpenTab(1) } }
-                                    .testTag("live_lesson_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = slotAccent.copy(alpha = 0.20f),
-                                        border = BorderStroke(1.2.dp, slotAccent),
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (hasLessonNow) Icons.Filled.PlayCircleFilled else Icons.Filled.Schedule,
-                                                contentDescription = "الحصة القادمة",
-                                                tint = slotAccent,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
+                                        if (currentRankTitle.isNotBlank()) {
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = slotAccent
+                                                shape = RoundedCornerShape(50),
+                                                color = GoldBright.copy(alpha = 0.22f),
+                                                border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.7f))
                                             ) {
                                                 Text(
-                                                    text = when {
-                                                        hasLessonNow -> "الحالي • الحصة $currentPeriod"
-                                                        bannerInfo.hasNextPeriod -> "الدرس القادم"
-                                                        myWeeklyLessons.isNotEmpty() -> "درس فائت / منتهٍ"
-                                                        else -> "الحصة القادمة"
-                                                    },
+                                                    text = "★ $currentRankTitle",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = Color(0xFF061124),
-                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = GoldBright,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                 )
                                             }
-                                            if (bannerInfo.nextPeriodTimeRange.isNotBlank()) {
-                                                Text(
-                                                    text = bannerInfo.nextPeriodTimeRange,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = slotAccent,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = if (hasLessonNow && bannerInfo.hasNextPeriod) {
-                                                "القادم: ${bannerInfo.nextPeriodTitle}"
-                                            } else {
-                                                bannerInfo.nextPeriodTitle
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (hasLessonNow && bannerInfo.hasNextPeriod) lessonStatusNextGreen else Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (bannerInfo.nextPeriodSubtitle.isNotBlank()) {
-                                            Text(
-                                                text = bannerInfo.nextPeriodSubtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFCBD5E1),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         }
                                     }
+                                    Text(
+                                        text = buildString {
+                                            append("مدرس ")
+                                            append(specialtyLabel)
+                                            append(" • ")
+                                            append(state.profile.preferredGrade.shortAr)
+                                            if (state.profile.schoolName.isNotBlank()) {
+                                                append(" • ")
+                                                append(state.profile.schoolName)
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
 
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = slotAccent
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                IconButton(
+                                    onClick = onToggleDarkMode,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .testTag("dashboard_theme_toggle")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                        contentDescription = "تبديل الوضع الليلي والنهاري",
+                                        tint = primaryAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Box(contentAlignment = Alignment.Center) {
+                                    IconButton(
+                                        onClick = onOpenNotificationsInbox,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .testTag("dashboard_notifications_btn")
                                     ) {
-                                        Text(
-                                            text = if (myWeeklyLessons.isEmpty()) "جدول" else "انطلق",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF061124),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        Icon(
+                                            imageVector = if (unreadNotificationsCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                                            contentDescription = "صندوق الإشعارات",
+                                            tint = if (unreadNotificationsCount > 0) GoldBright else Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    if (unreadNotificationsCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(GoldBright)
                                         )
                                     }
                                 }
+                                IconButton(
+                                    onClick = { onOpenTool(ToolRoute.SETTINGS) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .testTag("header_settings_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = "الإعدادات",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.13f),
+                                modifier = Modifier.clickable { onOpenTab(2) }
+                            ) {
+                                Text(
+                                    text = "${state.students.size} طالب • ${if (overallStats.gradedStudents > 0) "نسبة النجاح ${overallStats.passRatePercent.toInt()}%" else "السجل جاهز"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            if (currentPoints > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = GoldBright.copy(alpha = 0.22f)
+                                ) {
+                                    Text(
+                                        text = "$currentPoints 💎",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldBright,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1B. Classic Live / Next Lesson Hero Banner Card
+        item {
+            AnimatedVisibility(
+                visible = bannerVisible,
+                enter = fadeIn(tween(340)) + scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                )
+            ) {
+                val nextBannerTap = rememberNeonTapController()
+                val statusChipText = when {
+                    hasLessonNow -> "الدرس الحالي • الحصة $currentPeriod"
+                    bannerInfo.hasNextPeriod -> "الدرس القادم"
+                    myWeeklyLessons.isNotEmpty() -> "جدول اليوم"
+                    else -> "الجدول اليومي والحي"
+                }
+                val heroHeadline = if (hasLessonNow && bannerInfo.hasNextPeriod) {
+                    "القادم: ${bannerInfo.nextPeriodTitle}"
+                } else {
+                    bannerInfo.nextPeriodTitle
+                }
+                val heroSub = bannerInfo.nextPeriodTimeRange.ifBlank {
+                    bannerInfo.nextPeriodSubtitle.ifBlank { "تابع حصصك اليومية وتنبيهات الدروس الحية" }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (hasLessonNow) MaterialTheme.colorScheme.primaryContainer else ext.cardElevated,
+                    border = BorderStroke(
+                        width = if (hasLessonNow || neonEnabled) 1.5.dp else 1.dp,
+                        color = if (hasLessonNow) primaryAccent.copy(alpha = glowAlpha) else ext.borderSubtle
+                    ),
+                    shadowElevation = if (neonEnabled) 6.dp else 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neonCardGlow(primaryAccent, hasLessonNow && neonEnabled, 20.dp, alphaFactor = 0.35f)
+                        .neonTapFeedback(nextBannerTap, primaryAccent, 20.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { nextBannerTap.trigger { onOpenTab(1) } }
+                        .testTag("live_lesson_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = primaryAccent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (hasLessonNow) Icons.Filled.PlayCircleFilled else Icons.Filled.Schedule,
+                                    contentDescription = statusChipText,
+                                    tint = primaryAccent,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = statusChipText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryAccent,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = heroHeadline,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = heroSub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = primaryAccent
+                        ) {
+                            Text(
+                                text = if (myWeeklyLessons.isEmpty()) "عرض الجدول" else "الجدول",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
                         }
                     }
                 }
@@ -1003,121 +963,7 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Two Stat Hero Cards side-by-side (إجمالي الطلبة & نسبة النجاح) — Matching Design 7 & 9
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val isBlackMint = ext.paletteId == ThemePalette.BLACK_NEON_MINT.id && isDark
-                val customWheelActive = state.profile.customColorsEnabled ||
-                    state.profile.customBgColorHex != 0L ||
-                    state.profile.customButtonColorHex != 0L ||
-                    state.profile.customCardAccentColorHex != 0L
-                val statCardBg = when {
-                    customWheelActive || isBlackMint -> Brush.linearGradient(listOf(ext.cardElevated, ext.cardSecondary))
-                    isDark -> Brush.linearGradient(listOf(Color(0xFF0B254B), Color(0xFF071A36)))
-                    isDesign9 -> Brush.linearGradient(listOf(Color(0xFFF5F2FF), Color(0xFFFFFFFF)))
-                    else -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF3F8FF)))
-                }
-
-                val studentsAccent = if (customWheelActive) MaterialTheme.colorScheme.primary else if (isBlackMint) primaryAccent else if (isDark) Color(0xFFFFC83D) else if (isDesign9) Color(0xFF6D28D9) else Color(0xFF0A3D86)
-                val passAccent = if (customWheelActive) MaterialTheme.colorScheme.secondary else if (isBlackMint) primaryAccent else if (isDark) Color(0xFF22D3EE) else Color(0xFF0284C7)
-
-                val studentsTapCtrl = rememberNeonTapController()
-                val passTapCtrl = rememberNeonTapController()
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(
-                        width = if (neonEnabled) 1.4.dp else 1.dp,
-                        color = studentsAccent.copy(alpha = if (neonEnabled) 0.55f else 0.25f)
-                    ),
-                    shadowElevation = if (neonEnabled) 7.dp else 3.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .neonCardGlow(studentsAccent, neonEnabled, 20.dp, alphaFactor = 0.34f)
-                        .neonTapFeedback(studentsTapCtrl, studentsAccent, 20.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { studentsTapCtrl.trigger { onOpenTab(2) } }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .background(statCardBg)
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Groups,
-                            contentDescription = "إجمالي الطلبة",
-                            tint = studentsAccent,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "${state.students.size}",
-                                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFF0B1324)
-                            )
-                            Text(
-                                text = "إجمالي الطلبة",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.textMuted,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(
-                        width = if (neonEnabled) 1.4.dp else 1.dp,
-                        color = passAccent.copy(alpha = if (neonEnabled) 0.55f else 0.25f)
-                    ),
-                    shadowElevation = if (neonEnabled) 7.dp else 3.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .neonCardGlow(passAccent, neonEnabled, 20.dp, alphaFactor = 0.34f)
-                        .neonTapFeedback(passTapCtrl, passAccent, 20.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { passTapCtrl.trigger { onOpenTab(3) } }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .background(statCardBg)
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = if (overallStats.gradedStudents > 0) "${overallStats.passRatePercent.toInt()}%" else "جاهز",
-                                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFF0B1324)
-                            )
-                            Text(
-                                text = "نسبة النجاح",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.textMuted,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.TrendingUp,
-                            contentDescription = "نسبة النجاح",
-                            tint = passAccent,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Two Glossy Pill Action Buttons (قائمة اليومي & بنك الأسئلة السري) — Matching Design 7 & 9
+        // 3. Action Pills (قائمة اليومي & بنك الأسئلة السري) Styled Harmoniously with Theme Palette
         val dailyDisabled = ToolRoute.DAILY_LEDGER.name in remoteControl.disabledTools
         val qbDisabled = ToolRoute.QUESTION_BANK.name in remoteControl.disabledTools
         if (!dailyDisabled || !qbDisabled) {
@@ -1133,14 +979,13 @@ fun DashboardScreen(
                     if (!dailyDisabled) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.Transparent,
-                            shadowElevation = if (neonEnabled) 8.dp else 4.dp,
-                            border = BorderStroke(1.2.dp, Color(0xFF67E8F9).copy(alpha = if (neonEnabled) 0.8f else 0.35f)),
+                            color = primaryAccent,
+                            shadowElevation = if (neonEnabled) 6.dp else 2.dp,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .neonCardGlow(Color(0xFF22D3EE), neonEnabled, 24.dp, alphaFactor = 0.35f)
-                                .neonTapFeedback(dailyPillTap, Color(0xFF22D3EE), 24.dp)
+                                .neonCardGlow(primaryAccent, neonEnabled, 24.dp, alphaFactor = 0.25f)
+                                .neonTapFeedback(dailyPillTap, primaryAccent, 24.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable {
                                     dailyPillTap.trigger {
@@ -1154,20 +999,17 @@ fun DashboardScreen(
                                 .testTag("quick_open_daily_ledger")
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Brush.horizontalGradient(cyanPillGradient))
-                                    .padding(horizontal = 12.dp),
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Filled.ViewWeek, contentDescription = null, tint = Color(0xFF05202E), modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.ViewWeek, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(19.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (dailyCost != null) "قائمة اليومي ($dailyCost★)" else "قائمة اليومي",
+                                    text = if (dailyCost != null) "قائمة اليومي ($dailyCost 💎)" else "قائمة اليومي",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF05202E),
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1178,14 +1020,13 @@ fun DashboardScreen(
                     if (!qbDisabled) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.Transparent,
-                            shadowElevation = if (neonEnabled) 8.dp else 4.dp,
-                            border = BorderStroke(1.2.dp, Color(0xFFFDE68A).copy(alpha = if (neonEnabled) 0.85f else 0.35f)),
+                            color = ext.cardSecondary,
+                            border = BorderStroke(1.3.dp, primaryAccent.copy(alpha = 0.48f)),
+                            shadowElevation = 2.dp,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .neonCardGlow(Color(0xFFFFC83D), neonEnabled, 24.dp, alphaFactor = 0.35f)
-                                .neonTapFeedback(qbPillTap, Color(0xFFFFC83D), 24.dp)
+                                .neonTapFeedback(qbPillTap, primaryAccent, 24.dp)
                                 .clip(RoundedCornerShape(50))
                                 .clickable {
                                     qbPillTap.trigger {
@@ -1199,20 +1040,17 @@ fun DashboardScreen(
                                 .testTag("quick_open_question_bank")
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Brush.horizontalGradient(goldPillGradient))
-                                    .padding(horizontal = 12.dp),
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFF1F1400), modifier = Modifier.size(19.dp))
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (qbCost != null) "بنك الأسئلة ($qbCost★)" else "بنك الأسئلة السري",
+                                    text = if (qbCost != null) "بنك الأسئلة ($qbCost 💎)" else "بنك الأسئلة السري",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF1F1400),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1223,7 +1061,7 @@ fun DashboardScreen(
             }
         }
 
-        // 3B. Specialty Teacher Chat (50/day), Cross-Subject Grade Comparison & Unlocked Stealth Admin Section
+        // 3B. Specialty Teacher Chat (50/day), Cross-Subject Grade Comparison
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -1235,11 +1073,11 @@ fun DashboardScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = ext.cardElevated,
-                        border = BorderStroke(1.2.dp, InfoBlue.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.1.dp, ext.borderSubtle),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .neonTapFeedback(chatTapCtrl, InfoBlue, 16.dp)
+                            .neonTapFeedback(chatTapCtrl, primaryAccent, 16.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable { chatTapCtrl.trigger { onOpenTeacherChat() } }
                             .testTag("dashboard_teacher_chat_btn")
@@ -1249,7 +1087,7 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Filled.Forum, contentDescription = null, tint = InfoBlue, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Forum, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "دردشة التخصص (50/يوم)",
@@ -1264,11 +1102,11 @@ fun DashboardScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = ext.cardElevated,
-                        border = BorderStroke(1.2.dp, SuccessGreen.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.1.dp, ext.borderSubtle),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .neonTapFeedback(cmpTapCtrl, SuccessGreen, 16.dp)
+                            .neonTapFeedback(cmpTapCtrl, secondaryAccent, 16.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable { cmpTapCtrl.trigger { onOpenGradeComparison() } }
                             .testTag("dashboard_grade_comparison_btn")
@@ -1278,7 +1116,7 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Filled.CompareArrows, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.CompareArrows, contentDescription = null, tint = secondaryAccent, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "مقارنة الدرجات بكود",
@@ -1420,6 +1258,7 @@ fun DashboardScreen(
                                         VoiceNavTarget.VAULT_EXTRACTOR -> onOpenTool(ToolRoute.VAULT_EXTRACTOR)
                                         VoiceNavTarget.TEACHER_PROFILE -> onOpenTool(ToolRoute.TEACHER_PROFILE)
                                         VoiceNavTarget.EXAM_WRITER -> onOpenTool(ToolRoute.EXAM_WRITER)
+                                        VoiceNavTarget.BOOKLET_DESIGNER -> onOpenTool(ToolRoute.BOOKLET_DESIGNER)
                                     }
                                     onVoiceActionMessage("تم الفتح الصوتي: ${res.matchedPhrase}")
                                 }
@@ -2057,46 +1896,18 @@ fun DashboardScreen(
                         val ribbon = tileRibbonColor(num, ext.paletteId)
                         val lockedCost = (remoteControl.pointsRequiredTools[tool.name] ?: 0)
                             .takeIf { it > 0 && tool.name !in effectiveUnlockedTools }
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ext.cardElevated,
-                            border = BorderStroke(1.3.dp, ribbon.copy(alpha = 0.65f)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 86.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .combinedClickable(
-                                    onClick = { openToolWithLockCheck(tool) },
-                                    onLongClick = { customizingTool = tool }
-                                )
-                                .testTag("tool_card_${tool.name}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = ribbon.copy(alpha = 0.16f),
-                                    modifier = Modifier.size(42.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(tool.icon, contentDescription = tool.shortTitleAr, tint = ribbon, modifier = Modifier.size(24.dp))
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(tool.shortTitleAr, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        text = if (lockedCost != null) "يفتح بـ $lockedCost ★" else tool.subtitleAr,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (lockedCost != null) GoldBright else ext.textMuted,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
+                        DashboardRichCategoryCard(
+                            tool = tool,
+                            accent = ribbon,
+                            lockedCost = lockedCost,
+                            customColorHex = state.profile.toolCustomColors[tool.name] ?: 0L,
+                            customImageFile = getToolMediaFile(state.profile.toolCustomImages[tool.name]),
+                            isFavorite = tool.name in state.profile.favoriteTools,
+                            neonGlowEnabled = neonEnabled,
+                            onClick = { openToolWithLockCheck(tool) },
+                            onLongClick = { customizingTool = tool },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -2109,7 +1920,8 @@ fun DashboardScreen(
                     ToolRoute.CERTIFICATES_AND_QR,
                     ToolRoute.SECTION_STARS
                 ),
-                "الاختبارات وبنك الأسئلة" to listOf(
+                "الاختبارات وبنك الأسئلة والتصميم" to listOf(
+                    ToolRoute.BOOKLET_DESIGNER,
                     ToolRoute.EXAM_WRITER,
                     ToolRoute.QUESTION_BANK,
                     ToolRoute.EXAM_ARCHIVE
@@ -2206,7 +2018,7 @@ fun DashboardScreen(
                 else -> 3
             }
             val displayTools = if (activeLayoutMode == ExperimentalLayoutMode.FOCUS_STUDIO && !reorderMode && globalQuery.isBlank()) {
-                val priority = listOf(ToolRoute.STUDY_GUIDES, ToolRoute.DAILY_LEDGER, ToolRoute.EXAM_WRITER, ToolRoute.QUESTION_BANK)
+                val priority = listOf(ToolRoute.BOOKLET_DESIGNER, ToolRoute.STUDY_GUIDES, ToolRoute.DAILY_LEDGER, ToolRoute.EXAM_WRITER, ToolRoute.QUESTION_BANK)
                 val top = priority.filter { it in filteredTools }
                 top + filteredTools.filterNot { it in top }
             } else {
@@ -2948,7 +2760,7 @@ private fun SectionSquareTile(
                     modifier = Modifier.align(Alignment.TopEnd)
                 ) {
                     Text(
-                        text = "$lockedPointsCost ★",
+                        text = "$lockedPointsCost 💎",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF1F1400),
@@ -3083,6 +2895,159 @@ private fun SectionSquareTile(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DashboardRichCategoryCard(
+    tool: ToolRoute,
+    accent: Color,
+    lockedCost: Int?,
+    customColorHex: Long,
+    customImageFile: File?,
+    isFavorite: Boolean,
+    neonGlowEnabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalExtendedColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "rich_card_scale"
+    )
+    val cardBg = if (customColorHex != 0L) Color(customColorHex) else ext.cardElevated
+    val lum = 0.299f * cardBg.red + 0.587f * cardBg.green + 0.114f * cardBg.blue
+    val isLight = lum > 0.58f
+    val titleColor = if (isLight) Color(0xFF08142B) else MaterialTheme.colorScheme.onSurface
+    val subColor = if (isLight) Color(0xFF475569) else ext.textMuted
+    val customBmp = remember(customImageFile?.absolutePath, customImageFile?.lastModified()) {
+        customImageFile?.takeIf { it.exists() }?.let { f ->
+            runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+        }
+    }
+    val tapCtrl = rememberNeonTapController()
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(
+            width = if (neonGlowEnabled) 1.3.dp else 1.dp,
+            color = accent.copy(alpha = if (neonGlowEnabled) 0.72f else 0.42f)
+        ),
+        shadowElevation = if (neonGlowEnabled) 6.dp else 3.dp,
+        modifier = modifier
+            .heightIn(min = 108.dp)
+            .scale(scale)
+            .neonCardGlow(accent, neonGlowEnabled, 18.dp, alphaFactor = 0.28f)
+            .neonTapFeedback(tapCtrl, accent, 18.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = accent),
+                onClick = { tapCtrl.trigger { onClick() } },
+                onLongClick = { tapCtrl.trigger { onLongClick() } }
+            )
+            .testTag("tool_card_${tool.name}")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (customBmp != null) {
+                            Image(
+                                bitmap = customBmp.asImageBitmap(),
+                                contentDescription = tool.shortTitleAr,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().padding(4.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = tool.icon,
+                                contentDescription = tool.shortTitleAr,
+                                tint = accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isFavorite) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "مفضل",
+                            tint = GoldBright,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (lockedCost != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = GoldBright
+                        ) {
+                            Text(
+                                text = "$lockedCost 💎",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF1F1400),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = tool.shortTitleAr,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tool.subtitleAr,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 14.sp
+                )
             }
         }
     }

@@ -14,6 +14,7 @@ import com.example.utils.LessonAlarmScheduler
 import com.example.utils.LessonBoundaryType
 import com.example.utils.NotificationHelper
 import com.example.utils.OfflinePrayerCalculator
+import com.example.utils.StudentSearchAndVoiceHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -75,6 +76,9 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
     private val _gradeSaveFeedback = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val gradeSaveFeedback: SharedFlow<String> = _gradeSaveFeedback.asSharedFlow()
 
+    private val _lastDataMutationMillis = MutableStateFlow(0L)
+    val lastDataMutationMillis: StateFlow<Long> = _lastDataMutationMillis.asStateFlow()
+
     private val firedAlertKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
     init {
@@ -125,7 +129,8 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
                         leadMinutes = curState.profile.notifyMinutesBefore,
                         notifyBeforeStart = curState.profile.notifyBeforeLessonStart,
                         notifyBeforeEnd = curState.profile.notifyBeforeLessonEnd,
-                        halfMinuteEnabled = curState.profile.halfMinuteAlertEnabled
+                        halfMinuteEnabled = curState.profile.halfMinuteAlertEnabled,
+                        holidayDay = curState.profile.holidayDay
                     )
                     if (due != null && firedAlertKeys.add(due.eventKey)) {
                         _inAppAlert.value = due
@@ -194,13 +199,28 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
         _gradeSaveFeedback.tryEmit(message)
     }
 
-    private fun commit(transform: (AppState) -> AppState) {
+    private fun commit(markDataMutation: Boolean = true, transform: (AppState) -> AppState) {
+        var didMutateData = false
         _state.update { current ->
             val updated = transform(current)
+            if (markDataMutation && (
+                    updated.students != current.students ||
+                        updated.absences != current.absences ||
+                        updated.dailyScores != current.dailyScores ||
+                        updated.timetable != current.timetable ||
+                        updated.profile.customLedgers != current.profile.customLedgers ||
+                        updated.gradebookSettings != current.gradebookSettings
+                    )
+            ) {
+                didMutateData = true
+            }
             viewModelScope.launch(Dispatchers.IO) {
                 repo.saveState(updated)
             }
             updated
+        }
+        if (didMutateData) {
+            _lastDataMutationMillis.value = System.currentTimeMillis()
         }
     }
 
@@ -241,6 +261,7 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
                     preferredGrade = preferredGrade,
                     showOnlyMyLessons = onlyMyLessons,
                     teacherSelectedOnStartup = true,
+                    profileOnboardingV2Completed = true,
                     customLedgers = updatedLedgers
                 ),
                 gradebookSettings = st.gradebookSettings.copy(headers = nextHeaders)
@@ -249,9 +270,205 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) { rescheduleAlarms(_state.value) }
     }
 
+    fun completeMandatoryOnboarding(
+        displayName: String,
+        timetableKey: String,
+        specialty: SubjectSpecialty,
+        accountUsername: String,
+        schoolName: String,
+        preferredGrade: GradeLevel,
+        holidayDay: SchoolDay?,
+        loadAlAliaIfSelected: Boolean,
+        onlyMyLessons: Boolean = false
+    ) {
+        val cleanName = displayName.trim().ifBlank { timetableKey.trim() }
+        val cleanKey = timetableKey.trim().ifBlank { cleanName }
+        val cleanSchool = schoolName.trim()
+        val cleanUser = accountUsername.trim()
+        _selectedGrade.value = preferredGrade
+
+        commit { st ->
+            val existingLedgers = st.profile.effectiveLedgers()
+            val updatedLedgers = existingLedgers.mapIndexed { idx, l ->
+                if (idx == 0 && l.id == "general") l.copy(title = specialty.titleAr) else l
+            }
+            val nextHeaders = presetHeadersForSpecialty(specialty)
+            val isAlAlia = cleanSchool.contains("العلياء")
+            val nextTimetable = if (loadAlAliaIfSelected && isAlAlia) {
+                val filtered = com.example.data.InitialTimetableData.filterTimetableForTeacherAndGrade(
+                    teacherName = cleanKey,
+                    preferredGrade = preferredGrade,
+                    filterByGrade = false
+                )
+                filtered.ifEmpty { com.example.data.InitialTimetableData.buildAlAliaSchoolTimetable() }
+            } else {
+                st.timetable
+            }
+            val effWorkingDays = if (holidayDay != null) {
+                defaultWorkingDays().filter { it != holidayDay }.toSet().ifEmpty { defaultWorkingDays() }
+            } else {
+                st.profile.workingDays
+            }
+
+            st.copy(
+                profile = st.profile.copy(
+                    teacherName = cleanName,
+                    timetableTeacherKey = cleanKey,
+                    subjectSpecialty = specialty,
+                    subjectName = specialty.titleAr,
+                    accountUsername = cleanUser.ifBlank { st.profile.accountUsername.ifBlank { st.profile.autoGeneratedUsername } },
+                    schoolName = cleanSchool.ifBlank { st.profile.schoolName },
+                    preferredGrade = preferredGrade,
+                    holidayDay = holidayDay,
+                    workingDays = effWorkingDays,
+                    showOnlyMyLessons = onlyMyLessons,
+                    teacherSelectedOnStartup = true,
+                    profileOnboardingV2Completed = true,
+                    initialNameChosen = cleanName.length >= 2,
+                    lastNameChangeMillis = if (cleanName.length >= 2) System.currentTimeMillis() else st.profile.lastNameChangeMillis,
+                    customLedgers = updatedLedgers
+                ),
+                timetable = nextTimetable,
+                gradebookSettings = st.gradebookSettings.copy(headers = nextHeaders)
+            )
+        }
+        _activeDayPeriod.value = LessonAlarmScheduler.currentDayAndPeriod(_state.value.dayPeriodTimes)
+        viewModelScope.launch(Dispatchers.IO) { rescheduleAlarms(_state.value) }
+    }
+
+    fun applyAlAliaSchoolTimetable(
+        filterByTeacher: Boolean = true,
+        filterByGrade: Boolean = false,
+        overrideTeacherName: String = _state.value.profile.timetableTeacherKey.ifBlank { _state.value.profile.teacherName },
+        overrideGrade: GradeLevel = _state.value.profile.preferredGrade
+    ): Int {
+        val cells = if (filterByTeacher) {
+            val matched = com.example.data.InitialTimetableData.filterTimetableForTeacherAndGrade(
+                teacherName = overrideTeacherName,
+                preferredGrade = overrideGrade,
+                filterByGrade = filterByGrade
+            )
+            matched.ifEmpty { com.example.data.InitialTimetableData.buildAlAliaSchoolTimetable() }
+        } else {
+            val all = com.example.data.InitialTimetableData.buildAlAliaSchoolTimetable()
+            if (filterByGrade) all.filter { it.gradeLevel == overrideGrade } else all
+        }
+        commit { st ->
+            st.copy(
+                timetable = cells,
+                profile = st.profile.copy(
+                    schoolName = com.example.data.InitialTimetableData.AL_ALIA_SCHOOL_NAME
+                )
+            )
+        }
+        _activeDayPeriod.value = LessonAlarmScheduler.currentDayAndPeriod(_state.value.dayPeriodTimes)
+        viewModelScope.launch(Dispatchers.IO) { rescheduleAlarms(_state.value) }
+        emitGradeSavedFeedback("✓ تم تحميل جدول متوسطة العلياء للبنين (${cells.size} حصة)")
+        return cells.size
+    }
+
+    fun importGradesFromExcelRows(
+        rows: List<List<String>>,
+        nameColIdx: Int,
+        scoreColIdx: Int,
+        targetGrade: GradeLevel,
+        targetSection: SectionLetter,
+        ledgerId: String,
+        targetFieldKey: String,
+        skipHeaderRow: Boolean,
+        addMissingStudents: Boolean
+    ): Triple<Int, Int, Int> {
+        val effectiveRows = if (skipHeaderRow && rows.isNotEmpty()) rows.drop(1) else rows
+        if (effectiveRows.isEmpty()) return Triple(0, 0, 0)
+
+        var matchedUpdated = 0
+        var createdCount = 0
+        var skippedCount = 0
+
+        commit { st ->
+            val currentList = st.students.toMutableList()
+            val targetId = ledgerId.ifBlank { st.profile.currentLedgerDef().id }
+            val sectionStudents = currentList.filter { it.gradeLevel == targetGrade && it.section == targetSection }.toMutableList()
+            var nextOrder = (sectionStudents.maxOfOrNull { it.orderNumber } ?: 0) + 1
+
+            fun applyScoreToStudent(student: Student, score: Double?): Student {
+                if (score == null) return student
+                val g = student.gradesForLedger(targetId)
+                val newG = when (targetFieldKey) {
+                    "t1m1" -> g.copy(term1Month1 = score)
+                    "t1m2" -> g.copy(term1Month2 = score)
+                    "t1m3" -> g.copy(term1Month3 = score)
+                    "t1d" -> g.copy(term1Daily = score)
+                    "mid" -> g.copy(midYearTotal = score)
+                    "t2m1" -> g.copy(term2Month1 = score)
+                    "t2m2" -> g.copy(term2Month2 = score)
+                    "t2m3" -> g.copy(term2Month3 = score)
+                    "t2d" -> g.copy(term2Daily = score)
+                    "final" -> g.copy(finalExam = score)
+                    else -> g
+                }
+                return student.withGradesForLedger(targetId, newG)
+            }
+
+            effectiveRows.forEach { cols ->
+                val rawName = cols.getOrNull(nameColIdx)
+                    ?.replace(Regex("^[\\d٠-٩]+[\\-.)\\s]+"), "")
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.trim()
+                    .orEmpty()
+                if (rawName.length < 2) {
+                    skippedCount++
+                    return@forEach
+                }
+                val rawScore = if (scoreColIdx >= 0) cols.getOrNull(scoreColIdx).orEmpty() else ""
+                val score = com.example.utils.OcrAndImportHelper.parseScoreCell(rawScore)
+
+                val normName = com.example.utils.OcrAndImportHelper.normalizeArabicForSearch(rawName)
+                val existingIdx = currentList.indexOfFirst {
+                    it.gradeLevel == targetGrade &&
+                        it.section == targetSection &&
+                        com.example.utils.OcrAndImportHelper.normalizeArabicForSearch(it.fullName) == normName
+                }
+
+                if (existingIdx >= 0) {
+                    val existing = currentList[existingIdx]
+                    if (score != null) {
+                        currentList[existingIdx] = applyScoreToStudent(existing, score)
+                        matchedUpdated++
+                    } else {
+                        skippedCount++
+                    }
+                } else if (addMissingStudents) {
+                    val created = Student(
+                        id = "st_${System.currentTimeMillis()}_${createdCount}_${Random().nextInt(9999)}",
+                        orderNumber = nextOrder++,
+                        fullName = rawName,
+                        gradeLevel = targetGrade,
+                        section = targetSection
+                    )
+                    val withScore = applyScoreToStudent(created, score)
+                    currentList += withScore
+                    createdCount++
+                    if (score != null) matchedUpdated++
+                } else {
+                    skippedCount++
+                }
+            }
+
+            st.copy(students = sortSectionAlphabeticallyAndRenumber(currentList, targetGrade, targetSection))
+        }
+        emitGradeSavedFeedback("✓ تم استيراد $matchedUpdated درجة وإضافة $createdCount طالب")
+        return Triple(matchedUpdated, createdCount, skippedCount)
+    }
+
     fun markStartupPromptHandled() {
         commit { st ->
-            st.copy(profile = st.profile.copy(teacherSelectedOnStartup = true))
+            st.copy(
+                profile = st.profile.copy(
+                    teacherSelectedOnStartup = true,
+                    profileOnboardingV2Completed = true
+                )
+            )
         }
     }
 
@@ -920,7 +1137,7 @@ class TeacherViewModel(application: Application) : AndroidViewModel(application)
     fun parseStateJsonString(rawJson: String): AppState? = repo.parseStateFromJsonString(rawJson)
 
     fun replaceFullState(restored: AppState) {
-        commit { restored }
+        commit(markDataMutation = false) { restored }
         _selectedGrade.value = restored.profile.preferredGrade
         _activeLedger.value = restored.profile.effectiveActiveLedger()
         _activeLedgerId.value = restored.profile.currentLedgerDef().id

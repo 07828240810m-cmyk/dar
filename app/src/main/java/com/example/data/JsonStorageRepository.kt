@@ -191,9 +191,6 @@ class JsonStorageRepository(private val context: Context) {
             put("profileCoverFileName", p.profileCoverFileName ?: JSONObject.NULL)
             put("teacherBio", p.teacherBio)
             put("liveScheduleBannerEnabled", p.liveScheduleBannerEnabled)
-            put("floatingDhikrEnabled", p.floatingDhikrEnabled)
-            put("floatingDhikrIntervalMinutes", p.floatingDhikrIntervalMinutes)
-            put("floatingDhikrCustomText", p.floatingDhikrCustomText)
             put("morningAthkarNotifyEnabled", p.morningAthkarNotifyEnabled)
             put("eveningAthkarNotifyEnabled", p.eveningAthkarNotifyEnabled)
             put("morningAthkarHour", p.morningAthkarHour)
@@ -274,6 +271,8 @@ class JsonStorageRepository(private val context: Context) {
             put("gradebookSimpleMode", p.gradebookSimpleMode)
             put("gradebookVisibleActions", JSONArray().apply { p.gradebookVisibleActions.forEach { put(it) } })
             put("chatActiveOnlineVisible", p.chatActiveOnlineVisible)
+            put("holidayDay", p.holidayDay?.id ?: JSONObject.NULL)
+            put("profileOnboardingV2Completed", p.profileOnboardingV2Completed)
         })
         root.put("teachersClearedV2", true)
         root.put("studentsClearedV1", true)
@@ -639,21 +638,26 @@ class JsonStorageRepository(private val context: Context) {
                 pObj.optString("heroBgFileName").takeIf { it.isNotBlank() }
             } else null
 
-            val isNavy102030Migrated = root.optBoolean("navy102030YellowV1", false)
-            val isDesign7Migrated = root.optBoolean("design7DefaultV1", false)
+            val isDesign7Initialized = root.optBoolean("design7DefaultV1", false) &&
+                !root.optBoolean("freshMintKioskV1", false)
+            val rawPaletteStr = pObj.optString("themePalette")
             val rawTextTone = AppTextTone.entries.find { it.id == pObj.optString("textTone") }
-            val resolvedPalette = if (!isDesign7Migrated) {
+            val resolvedPalette = if (!isDesign7Initialized || rawPaletteStr == "fresh_mint_kiosk") {
                 ThemePalette.DESIGN_7_MIDNIGHT_NEON
             } else {
-                ThemePalette.entries.find { it.id == pObj.optString("themePalette") }
+                ThemePalette.entries.find { it.id == rawPaletteStr }
                     ?: ThemePalette.DESIGN_7_MIDNIGHT_NEON
             }
             val resolvedTextTone = when {
-                !isDesign7Migrated -> AppTextTone.AUTO
+                !isDesign7Initialized || rawPaletteStr == "fresh_mint_kiosk" -> AppTextTone.AUTO
                 rawTextTone != null -> rawTextTone
                 else -> AppTextTone.AUTO
             }
-            val resolvedDarkMode = if (!isDesign7Migrated) true else pObj.optBoolean("isDarkMode", true)
+            val resolvedDarkMode = if (!isDesign7Initialized || rawPaletteStr == "fresh_mint_kiosk") {
+                true
+            } else {
+                pObj.optBoolean("isDarkMode", true)
+            }
 
             TeacherProfile(
                 teacherName = pObj.optString("teacherName", ""),
@@ -674,10 +678,10 @@ class JsonStorageRepository(private val context: Context) {
                 schoolStartHour = pObj.optInt("schoolStartHour", 8),
                 schoolStartMinute = pObj.optInt("schoolStartMinute", 0),
                 themePalette = resolvedPalette,
-                useSpecialtyTheme = if (!isDesign7Migrated) false else pObj.optBoolean("useSpecialtyTheme", false),
+                useSpecialtyTheme = pObj.optBoolean("useSpecialtyTheme", false),
                 textTone = resolvedTextTone,
                 isDarkMode = resolvedDarkMode,
-                neonGlowEnabled = if (!isDesign7Migrated) true else pObj.optBoolean("neonGlowEnabled", true),
+                neonGlowEnabled = pObj.optBoolean("neonGlowEnabled", true),
                 fontOption = AppFontOption.entries.find { it.id == pObj.optString("fontOption") }
                     ?: AppFontOption.CAIRO,
                 fontScaleMultiplier = pObj.optDouble("fontScaleMultiplier", 1.0).toFloat().coerceIn(0.85f, 1.5f),
@@ -711,13 +715,7 @@ class JsonStorageRepository(private val context: Context) {
                 splashEmoji = pObj.optString("splashEmoji", "").let { if (it == "🧬") "" else it },
                 profileCoverFileName = profileCoverRaw,
                 teacherBio = pObj.optString("teacherBio", ""),
-                liveScheduleBannerEnabled = if (!isNavy102030Migrated) true else pObj.optBoolean("liveScheduleBannerEnabled", true),
-                floatingDhikrEnabled = pObj.optBoolean("floatingDhikrEnabled", false),
-                floatingDhikrIntervalMinutes = pObj.optInt("floatingDhikrIntervalMinutes", 60).coerceIn(5, 240),
-                floatingDhikrCustomText = pObj.optString(
-                    "floatingDhikrCustomText",
-                    "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ"
-                ),
+                liveScheduleBannerEnabled = pObj.optBoolean("liveScheduleBannerEnabled", true),
                 morningAthkarNotifyEnabled = pObj.optBoolean("morningAthkarNotifyEnabled", false),
                 eveningAthkarNotifyEnabled = pObj.optBoolean("eveningAthkarNotifyEnabled", false),
                 morningAthkarHour = pObj.optInt("morningAthkarHour", 6).coerceIn(4, 11),
@@ -802,7 +800,11 @@ class JsonStorageRepository(private val context: Context) {
                 gradebookVisibleActions = pObj.optJSONArray("gradebookVisibleActions")?.let { arr ->
                     (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
                 } ?: emptyList(),
-                chatActiveOnlineVisible = pObj.optBoolean("chatActiveOnlineVisible", true)
+                chatActiveOnlineVisible = pObj.optBoolean("chatActiveOnlineVisible", true),
+                holidayDay = pObj.optString("holidayDay", "").takeIf { it.isNotBlank() }?.let { dayId ->
+                    SchoolDay.entries.find { it.id == dayId }
+                },
+                profileOnboardingV2Completed = pObj.optBoolean("profileOnboardingV2Completed", false)
             )
         } else TeacherProfile()
 

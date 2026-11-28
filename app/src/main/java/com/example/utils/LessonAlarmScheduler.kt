@@ -44,7 +44,6 @@ object LessonAlarmScheduler {
     private const val ATHKAR_MORNING_ID = 7101
     private const val ATHKAR_EVENING_ID = 7102
     private const val PRAYER_BASE_ID = 7200
-    private const val FLOATING_DHIKR_ID = 7301
 
     fun canScheduleExactAlarms(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -114,7 +113,8 @@ object LessonAlarmScheduler {
             notifyBeforeEnd = p.notifyBeforeLessonEnd,
             halfMinuteEnabled = p.halfMinuteAlertEnabled,
             voiceEnabled = p.voiceAnnouncementEnabled,
-            volumePercent = p.alertVolumePercent
+            volumePercent = p.alertVolumePercent,
+            holidayDay = p.holidayDay
         )
         scheduleAthkarAlarms(
             context = context,
@@ -131,12 +131,6 @@ object LessonAlarmScheduler {
             masterEnabled = p.notificationsMasterEnabled,
             settings = p.prayerSettings
         )
-        scheduleFloatingDhikr(
-            context = context,
-            enabled = p.floatingDhikrEnabled,
-            intervalMinutes = p.floatingDhikrIntervalMinutes,
-            text = p.floatingDhikrCustomText
-        )
     }
 
     fun scheduleNextLessons(
@@ -151,7 +145,8 @@ object LessonAlarmScheduler {
         notifyBeforeEnd: Boolean = true,
         halfMinuteEnabled: Boolean = true,
         voiceEnabled: Boolean = true,
-        volumePercent: Int = 95
+        volumePercent: Int = 95,
+        holidayDay: SchoolDay? = null
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (i in 0 until MAX_LESSON_ALARMS) {
@@ -170,7 +165,7 @@ object LessonAlarmScheduler {
             timetable.filter { it.teacherName.contains(teacherKey, ignoreCase = true) }
         } else {
             timetable.distinctBy { it.day to it.periodNumber }
-        }
+        }.filter { holidayDay == null || it.day != holidayDay }
 
         val leadMinutes = minutesBefore.coerceIn(1, 15)
         var alarmIdx = 0
@@ -342,41 +337,6 @@ object LessonAlarmScheduler {
         }
     }
 
-    fun scheduleFloatingDhikr(
-        context: Context,
-        enabled: Boolean,
-        intervalMinutes: Int,
-        text: String
-    ) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val existingPi = PendingIntent.getBroadcast(
-            context,
-            FLOATING_DHIKR_ID,
-            Intent(context, FloatingDhikrReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (existingPi != null) am.cancel(existingPi)
-        if (!enabled) return
-
-        val intervalMs = intervalMinutes.coerceIn(5, 240) * 60_000L
-        val intent = Intent(context, FloatingDhikrReceiver::class.java).apply {
-            putExtra(FloatingDhikrReceiver.EXTRA_DHIKR_TITLE, "النافذة الإيمانية العائمة")
-            putExtra(FloatingDhikrReceiver.EXTRA_DHIKR_TEXT, text)
-        }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            FLOATING_DHIKR_ID,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        am.setRepeating(
-            AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + intervalMs,
-            intervalMs,
-            pi
-        )
-    }
-
     private fun cancelReceiverAlarm(context: Context, am: AlarmManager, requestCode: Int) {
         val pi = PendingIntent.getBroadcast(
             context,
@@ -533,6 +493,7 @@ object LessonAlarmScheduler {
         timetable: List<TimetableCell>,
         dayPeriodTimes: Map<SchoolDay, List<PeriodTime>>,
         teacherKey: String,
+        holidayDay: SchoolDay? = null,
         cal: Calendar = Calendar.getInstance()
     ): LiveScheduleBannerInfo {
         val h24 = cal.get(Calendar.HOUR_OF_DAY)
@@ -548,6 +509,19 @@ object LessonAlarmScheduler {
         val day = SchoolDay.entries.find { it.calendarDayOfWeek == cal.get(Calendar.DAY_OF_WEEK) }
             ?: return LiveScheduleBannerInfo(false, "الجدول الحي • يوم عطلة أسبوعية", "لا توجد حصص مجدولة اليوم", nowTimeStr)
 
+        if (holidayDay == day) {
+            return LiveScheduleBannerInfo(
+                hasLessonNow = false,
+                title = "يوم العطلة الخاصة (${day.titleAr}) — استرح بدون إشعارات",
+                subtitle = "تم كتم جميع تنبيهات الدروس والإشعارات اليوم وفق اختيارك.",
+                timeRange = nowTimeStr,
+                nextPeriodTitle = "وضع الهدوء مفعّل",
+                nextPeriodSubtitle = "تُستأنف التنبيهات تلقائياً في بقية أيام الأسبوع",
+                nextPeriodTimeRange = nowTimeStr,
+                hasNextPeriod = false
+            )
+        }
+
         val periods = dayPeriodTimes[day] ?: defaultPeriodTimesForDay(day)
         val nowMinutes = h24 * 60 + min
         val myAllCells = timetable.let { list ->
@@ -558,6 +532,7 @@ object LessonAlarmScheduler {
         }
         val dayCells = myAllCells.filter { it.day == day }
         val nextOtherInWeek = myAllCells
+            .filter { holidayDay == null || it.day != holidayDay }
             .sortedWith(compareBy({ (it.day.ordinal - day.ordinal + 7) % 7 }, { it.periodNumber }))
             .firstOrNull { it.day != day }
 
@@ -678,11 +653,13 @@ object LessonAlarmScheduler {
         notifyBeforeStart: Boolean = true,
         notifyBeforeEnd: Boolean = true,
         halfMinuteEnabled: Boolean = true,
+        holidayDay: SchoolDay? = null,
         cal: Calendar = Calendar.getInstance()
     ): InAppLessonAlert? {
         if (!notifyBeforeStart && !notifyBeforeEnd) return null
         val day = SchoolDay.entries.find { it.calendarDayOfWeek == cal.get(Calendar.DAY_OF_WEEK) }
             ?: return null
+        if (holidayDay == day) return null
         val periods = dayPeriodTimes[day] ?: defaultPeriodTimesForDay(day)
         val nowSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
             cal.get(Calendar.MINUTE) * 60 +

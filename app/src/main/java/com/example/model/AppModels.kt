@@ -441,9 +441,6 @@ data class TeacherProfile(
     val profileCoverFileName: String? = null,
     val teacherBio: String = "",
     val liveScheduleBannerEnabled: Boolean = true,
-    val floatingDhikrEnabled: Boolean = false,
-    val floatingDhikrIntervalMinutes: Int = 60,
-    val floatingDhikrCustomText: String = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
     val morningAthkarNotifyEnabled: Boolean = false,
     val eveningAthkarNotifyEnabled: Boolean = false,
     val morningAthkarHour: Int = 6,
@@ -502,7 +499,9 @@ data class TeacherProfile(
     val favoriteTools: List<String> = emptyList(),
     val gradebookSimpleMode: Boolean = false,
     val gradebookVisibleActions: List<String> = emptyList(),
-    val chatActiveOnlineVisible: Boolean = true
+    val chatActiveOnlineVisible: Boolean = true,
+    val holidayDay: SchoolDay? = null,
+    val profileOnboardingV2Completed: Boolean = false
 ) {
     fun effectiveActiveLedger(): LedgerSubject =
         if (activeLedgerId == "math") LedgerSubject.MATH else LedgerSubject.GENERAL

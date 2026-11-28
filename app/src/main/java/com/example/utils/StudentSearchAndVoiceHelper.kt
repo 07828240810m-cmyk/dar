@@ -298,7 +298,8 @@ enum class VoiceNavTarget {
     SECTION_STARS,
     VAULT_EXTRACTOR,
     TEACHER_PROFILE,
-    EXAM_WRITER
+    EXAM_WRITER,
+    BOOKLET_DESIGNER
 }
 
 sealed interface VoiceCommandResolution {
@@ -315,6 +316,7 @@ object VoiceCommandRouter {
         if (norm.isEmpty()) return VoiceCommandResolution.Empty
 
         val navRules: List<Pair<List<String>, VoiceNavTarget>> = listOf(
+            listOf("مصمم الملازم", "تصميم ملزمه", "تصميم ملازم", "صانع الملازم") to VoiceNavTarget.BOOKLET_DESIGNER,
             listOf("كتابه الاسئله", "صانع الاسئله", "اسئله امتحان", "ورقه امتحان") to VoiceNavTarget.EXAM_WRITER,
             listOf("ملزم", "ملازم", "ملفات المشترك", "pdf") to VoiceNavTarget.STUDY_GUIDES,
             listOf("جدول الدروس", "الجدول", "حصص", "حصتي") to VoiceNavTarget.TIMETABLE,
@@ -336,7 +338,7 @@ object VoiceCommandRouter {
             listOf("الرئيسيه", "الصفحه الرئيسيه") to VoiceNavTarget.HOME
         )
 
-        val isExplicitSearch = norm.startsWith("ابحث عن ") || norm.startsWith("بحث عن ") || norm.startsWith("طالب ")
+        val isExplicitSearch = norm.startsWith("ابحث عن ") || norm.startsWith("بحث عن ")
         if (!isExplicitSearch) {
             for ((keywords, target) in navRules) {
                 if (keywords.any { kw -> norm.contains(StudentSearchAndVoiceHelper.normalizeArabic(kw)) }) {

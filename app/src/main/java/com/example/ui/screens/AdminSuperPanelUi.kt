@@ -1181,8 +1181,8 @@ private fun AdminRemoteToolsAndMaintenanceTab(
             }
         }
 
-        // Per-Tool Disable & Points Cost Switcher
-        Text("تشغيل/إطفاء الأدوات عن بُعد وتحديد تكلفة النقاط:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        // Per-Tool Disable & Gems Cost Switcher
+        Text("تشغيل/إطفاء الأقسام عن بُعد وتحديد عدد الجواهر 💎:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         ToolRoute.entries.filter { it != ToolRoute.SETTINGS }.forEach { tool ->
             val isDisabled = tool.name in disabledTools
             val currentCost = pointsTools[tool.name] ?: 0
@@ -1203,15 +1203,19 @@ private fun AdminRemoteToolsAndMaintenanceTab(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("نقاط:", style = MaterialTheme.typography.labelSmall)
-                        listOf(0, 25, 50, 100).forEach { c ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("الجواهر 💎:", style = MaterialTheme.typography.labelSmall)
+                        listOf(0, 10, 25, 50, 100).forEach { c ->
                             FilterChip(
                                 selected = currentCost == c,
                                 onClick = {
                                     pointsTools = if (c == 0) pointsTools - tool.name else pointsTools + (tool.name to c)
                                 },
-                                label = { Text(if (c == 0) "مجاني" else "$c") }
+                                label = { Text(if (c == 0) "مجاني" else "$c 💎") }
                             )
                         }
                     }
@@ -1219,13 +1223,26 @@ private fun AdminRemoteToolsAndMaintenanceTab(
             }
         }
 
-        Button(
-            onClick = { onSaveRemoteControl(buildUpdatedConfig()) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("admin_save_remote_control_btn")
-        ) {
-            Icon(Icons.Filled.CloudUpload, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("حفظ وتطبيق التحكم عن بُعد", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { onSaveRemoteControl(buildUpdatedConfig()) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_save_remote_control_btn")
+            ) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("حفظ الإعدادات", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = {
+                    internalUpdateEnabled = true
+                    onPublishInternalUpdateNow(buildUpdatedConfig())
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("admin_push_all_internal_btn")
+            ) {
+                Icon(Icons.Filled.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("نشر كتحديث داخلي", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

@@ -217,6 +217,7 @@ class GradeCalculatorAndDataTest {
         assertEquals(com.example.ui.theme.ThemePalette.DESIGN_7_MIDNIGHT_NEON, defaultProfile.themePalette)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF061124), com.example.ui.theme.ThemePalette.DESIGN_7_MIDNIGHT_NEON.darkBg)
         assertEquals(com.example.ui.theme.AppTextTone.AUTO, defaultProfile.textTone)
+        assertTrue(defaultProfile.isDarkMode)
         assertTrue(defaultProfile.neonGlowEnabled)
         assertTrue(defaultProfile.liveScheduleBannerEnabled)
         assertEquals("", defaultProfile.splashEmoji)

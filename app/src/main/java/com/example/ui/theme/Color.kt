@@ -129,7 +129,7 @@ enum class ThemePalette(
 ) {
     DESIGN_7_MIDNIGHT_NEON(
         id = "design_7_midnight_neon",
-        titleAr = "تصميم 7: الكحلي الليلي النيون (الافتراضي)",
+        titleAr = "تصميم 7: الكحلي الليلي النيون",
         darkBg = Color(0xFF061124),
         darkSurface = Color(0xFF0A1D3B),
         darkCard = Color(0xFF0D2850),

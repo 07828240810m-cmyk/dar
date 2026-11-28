@@ -42,6 +42,10 @@ object BackupCryptoHelper {
         return "RF${hex.take(6)}"
     }
 
+    fun deriveAutoSyncPassphrase(uid: String): String {
+        return "rafiq_autosync::" + sha256Hex("uid_key::$uid").take(32)
+    }
+
     fun generateReportCode(seed: String): String {
         val randomBytes = ByteArray(8)
         SecureRandom().nextBytes(randomBytes)

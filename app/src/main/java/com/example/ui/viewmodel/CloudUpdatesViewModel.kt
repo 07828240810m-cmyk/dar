@@ -1512,6 +1512,7 @@ class CloudUpdatesViewModel(
                 deviceInstallId = _deviceInstallId.value
             ).onSuccess { acc ->
                 _teacherAccount.value = acc
+                platformRepo.rememberBackupPassword(cleanPass)
                 onPasswordUpdated(nowMs)
                 _userActionMessage.value = "تم تحديث كلمة المرور بنجاح ✓"
             }.onFailure { err ->

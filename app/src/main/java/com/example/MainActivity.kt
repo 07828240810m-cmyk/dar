@@ -406,16 +406,16 @@ fun TeacherLedgerApp(
                 bottomBar = {
                     if (activeTool == null) {
                         Surface(
-                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
                             color = ext.bottomNavBg,
-                            tonalElevation = 6.dp,
+                            tonalElevation = 2.dp,
                             shadowElevation = 14.dp,
                             border = BorderStroke(
-                                width = if (ext.neonGlowEnabled) 1.3.dp else 1.dp,
+                                width = 1.dp,
                                 color = if (ext.neonGlowEnabled) {
-                                    ext.bottomNavActivePill.copy(alpha = 0.45f)
+                                    ext.bottomNavActivePill.copy(alpha = if (ext.isDark) 0.45f else 0.16f)
                                 } else {
-                                    Color.White.copy(alpha = 0.14f)
+                                    ext.borderSubtle
                                 }
                             )
                         ) {
@@ -423,29 +423,29 @@ fun TeacherLedgerApp(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .navigationBarsPadding()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 MainNavTab.entries.forEach { tab ->
                                     val selected = currentTab == tab
-                                    val pillShape = RoundedCornerShape(16.dp)
+                                    val pillShape = RoundedCornerShape(50)
                                     val tabTapCtrl = rememberNeonTapController()
                                     val tabGlowColor = if (selected) ext.bottomNavActivePill else MaterialTheme.colorScheme.primary
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .then(if (selected) Modifier.weight(1.65f) else Modifier.weight(1f))
                                             .minimumInteractiveComponentSize()
-                                            .padding(horizontal = 2.dp)
-                                            .neonTapFeedback(tabTapCtrl, tabGlowColor, 16.dp)
+                                            .padding(horizontal = 3.dp)
+                                            .neonTapFeedback(tabTapCtrl, tabGlowColor, 26.dp)
                                             .clip(pillShape)
                                             .then(
                                                 if (selected) {
                                                     Modifier.background(
-                                                        Brush.verticalGradient(
+                                                        Brush.horizontalGradient(
                                                             listOf(
                                                                 ext.bottomNavActivePill,
-                                                                ext.bottomNavActivePill.copy(alpha = 0.88f)
+                                                                ext.bottomNavActivePill.copy(alpha = 0.90f)
                                                             )
                                                         )
                                                     )
@@ -462,13 +462,16 @@ fun TeacherLedgerApp(
                                                     }
                                                 }
                                             }
-                                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                                            .padding(
+                                                vertical = 10.dp,
+                                                horizontal = if (selected) 12.dp else 4.dp
+                                            )
                                             .testTag("nav_tab_${tab.name}"),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -476,14 +479,16 @@ fun TeacherLedgerApp(
                                                 tint = if (selected) ext.bottomNavActiveContent else ext.bottomNavInactiveContent,
                                                 modifier = Modifier.size(22.dp)
                                             )
-                                            Text(
-                                                text = tab.titleAr,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                color = if (selected) ext.bottomNavActiveContent else ext.bottomNavInactiveContent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            if (selected) {
+                                                Text(
+                                                    text = tab.titleAr,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = ext.bottomNavActiveContent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -770,6 +775,14 @@ fun TeacherLedgerApp(
                                 ToolRoute.EXAM_WRITER -> {
                                     ExamWriterScreen(
                                         state = state,
+                                        onBack = { activeTool = null }
+                                    )
+                                }
+
+                                ToolRoute.BOOKLET_DESIGNER -> {
+                                    BookletDesignerScreen(
+                                        state = state,
+                                        currentUser = cloudUser,
                                         onBack = { activeTool = null }
                                     )
                                 }
@@ -1382,12 +1395,12 @@ fun TeacherLedgerApp(
                 icon = {
                     Icon(route.icon, contentDescription = null, tint = GoldBright)
                 },
-                title = { Text("فتح قسم (${route.shortTitleAr}) بالنقاط") },
+                title = { Text("فتح قسم (${route.shortTitleAr}) بالجواهر 💎") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("يتطلب فتح هذا القسم استبدال $cost نقطة من رصيدك السحابي.")
+                        Text("يتطلب فتح هذا القسم استبدال $cost جوهرة 💎 من رصيدك السحابي.")
                         Text(
-                            text = "رصيدك الحالي: $currentPoints نقطة ★",
+                            text = "رصيدك الحالي: $currentPoints 💎",
                             color = GoldBright,
                             fontWeight = FontWeight.Bold
                         )
@@ -1404,7 +1417,7 @@ fun TeacherLedgerApp(
                                     openToolTracked(route)
                                 }
                             }
-                        ) { Text("فتح القسم الآن ($cost ★)") }
+                        ) { Text("فتح القسم الآن ($cost 💎)") }
                     } else {
                         Button(
                             onClick = {

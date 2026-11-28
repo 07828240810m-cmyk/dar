@@ -327,6 +327,65 @@
         "gradeTitle", "sectionId", "expiresAtMillis", "deletedByAdmin",
         "visibilityJson", "reportDataJson", "createdAt", "updatedAt"
       ]
+    },
+    "BookletProject": {
+      "title": "BookletProject",
+      "description": "Teacher-designed A4 study booklet stored per-user with offline auto-save and cloud sync.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "title": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "gradeTitle": { "type": "string" },
+        "pageCount": { "type": "integer" },
+        "payloadJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId", "ownerUid", "title", "subjectName", "gradeTitle",
+        "pageCount", "payloadJson", "createdAt", "updatedAt"
+      ]
+    },
+    "BookletTemplate": {
+      "title": "BookletTemplate",
+      "description": "Reusable booklet card/box/header template created by a teacher.",
+      "type": "object",
+      "properties": {
+        "templateId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryTitle": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "templateId", "ownerUid", "name", "categoryTitle",
+        "payloadJson", "createdAt", "updatedAt"
+      ]
+    },
+    "LedgerAutoSyncState": {
+      "title": "LedgerAutoSyncState",
+      "description": "Automatic real-time per-user encrypted snapshot of teacher grades, students, behavior, timetable, and custom tables.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "encryptedBlob": { "type": "string" },
+        "checksumSha256": { "type": "string" },
+        "saltHex": { "type": "string" },
+        "studentCount": { "type": "integer" },
+        "gradedCount": { "type": "integer" },
+        "localMutationMillis": { "type": "integer" },
+        "appVersionCode": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "syncId", "ownerUid", "encryptedBlob", "checksumSha256", "saltHex",
+        "studentCount", "gradedCount", "localMutationMillis", "appVersionCode", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -425,6 +484,18 @@
     "/study_guides/{guideId}/chunks/{chunkId}": {
       "schema": { "type": "object" },
       "description": "Base64-encoded PDF chunks (max 5 MB total) for shared study guides."
+    },
+    "/users/{userId}/booklet_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/BookletProject" },
+      "description": "Per-teacher synchronized booklet designer projects."
+    },
+    "/users/{userId}/booklet_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/BookletTemplate" },
+      "description": "Per-teacher reusable booklet element/box templates vault."
+    },
+    "/users/{userId}/ledger_sync/{syncId}": {
+      "schema": { "$ref": "#/entities/LedgerAutoSyncState" },
+      "description": "Per-user automatic real-time cloud snapshot for grades, rosters, behavior, timetable, and custom tables."
     }
   }
 }

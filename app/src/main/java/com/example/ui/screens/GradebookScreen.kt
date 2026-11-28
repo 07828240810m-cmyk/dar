@@ -2105,6 +2105,7 @@ private fun AddOrImportStudentsDialog(
 ) {
     val context = LocalContext.current
     val ext = LocalExtendedColors.current
+    val scope = rememberCoroutineScope()
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab.coerceIn(0, 2)) }
 
     // Single student fields
@@ -2114,6 +2115,8 @@ private fun AddOrImportStudentsDialog(
     // Batch typed or imported fields
     var batchText by remember { mutableStateOf("") }
     var importedFileLabel by remember { mutableStateOf<String?>(null) }
+    var isOcrBusy by remember { mutableStateOf(false) }
+    var ocrError by remember { mutableStateOf<String?>(null) }
 
     val parsedNames = remember(batchText) {
         OcrAndImportHelper.parseStudentNamesList(batchText)
@@ -2123,6 +2126,7 @@ private fun AddOrImportStudentsDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
+            ocrError = null
             var fileName = "students.txt"
             context.contentResolver.query(uri, null, null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
@@ -2137,13 +2141,69 @@ private fun AddOrImportStudentsDialog(
         }
     }
 
+    val galleryOcrLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            isOcrBusy = true
+            ocrError = null
+            scope.launch {
+                val bmp = OcrAndImportHelper.decodeBitmapFromUri(context, uri)
+                if (bmp == null) {
+                    ocrError = "تعذر قراءة الصورة المختارة."
+                } else {
+                    OcrAndImportHelper.recognizeTextFromBitmap(bmp)
+                        .onSuccess { text ->
+                            val names = OcrAndImportHelper.parseStudentNamesList(text)
+                            batchText = if (names.isNotEmpty()) names.joinToString("\n") else text
+                            importedFileLabel = "استخراج OCR من الصورة (${names.size} اسم)"
+                        }
+                        .onFailure { ex ->
+                            ocrError = ex.message ?: "تعذر قراءة الأسماء من الصورة."
+                        }
+                }
+                isOcrBusy = false
+            }
+        }
+    }
+
+    val cameraStudentsUri = remember {
+        val file = File(context.cacheDir, "students_ocr_${System.currentTimeMillis()}.jpg")
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
+    val cameraOcrLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { ok ->
+        if (ok) {
+            isOcrBusy = true
+            ocrError = null
+            scope.launch {
+                val bmp = OcrAndImportHelper.decodeBitmapFromUri(context, cameraStudentsUri)
+                if (bmp == null) {
+                    ocrError = "تعذر قراءة الصورة الملتقطة."
+                } else {
+                    OcrAndImportHelper.recognizeTextFromBitmap(bmp)
+                        .onSuccess { text ->
+                            val names = OcrAndImportHelper.parseStudentNamesList(text)
+                            batchText = if (names.isNotEmpty()) names.joinToString("\n") else text
+                            importedFileLabel = "تصوير OCR للكاميرا (${names.size} اسم)"
+                        }
+                        .onFailure { ex ->
+                            ocrError = ex.message ?: "تعذر استخراج الأسماء من الصورة."
+                        }
+                }
+                isOcrBusy = false
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("إضافة طلبة — ${grade.titleAr} (${section.titleAr})")
                 Text(
-                    "اكتب الأسماء مباشرة أو استوردها من ملف Word أو Excel",
+                    "اكتب الأسماء مباشرة أو استوردها من ملف Word / Excel أو بصورة OCR",
                     style = MaterialTheme.typography.bodySmall,
                     color = ext.textMuted
                 )
@@ -2176,8 +2236,8 @@ private fun AddOrImportStudentsDialog(
                     FilterChip(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        leadingIcon = { Icon(Icons.Filled.UploadFile, null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Word / Excel") }
+                        leadingIcon = { Icon(Icons.Filled.DocumentScanner, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("ملف / OCR") }
                     )
                 }
 
@@ -2245,6 +2305,7 @@ private fun AddOrImportStudentsDialog(
                                     )
                                 )
                             },
+                            enabled = !isOcrBusy,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("import_students_doc_btn")
@@ -2254,6 +2315,68 @@ private fun AddOrImportStudentsDialog(
                             Text("اختيار ملف Excel (.xlsx) أو Word (.docx)")
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { cameraOcrLauncher.launch(cameraStudentsUri) },
+                                enabled = !isOcrBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("import_students_camera_ocr_btn")
+                            ) {
+                                Icon(Icons.Filled.CameraAlt, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("تصوير (OCR)")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    galleryOcrLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !isOcrBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("import_students_gallery_ocr_btn")
+                            ) {
+                                Icon(Icons.Filled.PhotoLibrary, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("صورة (OCR)")
+                            }
+                        }
+
+                        if (isOcrBusy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text(
+                                    "جاري استخراج الأسماء بالذكاء الاصطناعي...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        ocrError?.let { err ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = DangerRed.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DangerRed,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
                         importedFileLabel?.let { lbl ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -2261,7 +2384,7 @@ private fun AddOrImportStudentsDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "الملف المستورد: $lbl",
+                                    text = "المصدر المستورد: $lbl",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.secondary,
                                     fontWeight = FontWeight.Bold,

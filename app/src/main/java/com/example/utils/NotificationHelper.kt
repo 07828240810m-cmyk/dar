@@ -2,6 +2,7 @@ package com.example.utils
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,11 +11,21 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.example.MainActivity
 import com.example.R
 import com.example.data.JsonStorageRepository
 
 class LessonNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val savedProfile = runCatching { JsonStorageRepository(context).loadState().profile }.getOrNull()
+        val holidayDay = savedProfile?.holidayDay
+        if (holidayDay != null) {
+            val todayDow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+            if (holidayDay.calendarDayOfWeek == todayDow) {
+                return
+            }
+        }
+
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "تنبيه الدرس"
         val body = intent.getStringExtra(EXTRA_BODY) ?: "اقترب موعد الحصة الدراسية"
         val id = intent.getIntExtra(EXTRA_ID, 1001)
@@ -90,8 +101,7 @@ object NotificationHelper {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val existing = nm.getNotificationChannel(CHANNEL_ID)
-            if (existing == null) {
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "تنبيهات الدروس والأذكار والصلاة",
@@ -105,6 +115,18 @@ object NotificationHelper {
         }
     }
 
+    private fun buildLaunchPendingIntent(context: Context, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     fun showNotification(context: Context, id: Int, title: String, body: String) {
         ensureChannel(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -115,6 +137,7 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setContentIntent(buildLaunchPendingIntent(context, id))
             .setAutoCancel(true)
             .build()
         try {

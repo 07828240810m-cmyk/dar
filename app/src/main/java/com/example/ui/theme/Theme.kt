@@ -116,8 +116,8 @@ data class ExtendedColors(
     val bottomNavActivePill: Color = Color(0xFFFFC83D),
     val bottomNavActiveContent: Color = Color(0xFF061124),
     val bottomNavInactiveContent: Color = Color(0xFFE2E8F0),
-    val headerWaveStart: Color = Color(0xFF0A244A),
-    val headerWaveEnd: Color = Color(0xFF103466),
+    val headerWaveStart: Color = Color(0xFF071B38),
+    val headerWaveEnd: Color = Color(0xFF0E2F60),
     val headerWaveAccent: Color = Color(0xFFFFC83D),
     val paletteId: String = ThemePalette.DESIGN_7_MIDNIGHT_NEON.id,
     val isDark: Boolean = true
@@ -126,17 +126,17 @@ data class ExtendedColors(
 val LocalExtendedColors = staticCompositionLocalOf {
     ExtendedColors(
         cardElevated = Color(0xFF0D2850),
-        cardSecondary = Color(0xFF091D3D),
-        borderSubtle = Color(0xFF22D3EE).copy(alpha = 0.35f),
-        textMuted = Color(0xFFB8D0F0),
+        cardSecondary = Color(0xFF0A1D3B),
+        borderSubtle = Color(0xFF22D3EE).copy(alpha = 0.45f),
+        textMuted = Color(0xFFBFD7F7),
         accentHighlight = Color(0xFFFFC83D)
     )
 }
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
@@ -423,8 +423,16 @@ fun TeacherLedgerTheme(
     } else {
         ExtendedColors(
             cardElevated = if (wheelCardAccent != null) lerp(Color.White, wheelCardAccent, 0.08f) else Color(0xFFFFFFFF),
-            cardSecondary = if (wheelCardAccent != null) lerp(Color(0xFFF3F7FF), wheelCardAccent, 0.12f) else if (palette == ThemePalette.DESIGN_9_ROYAL_PURPLE_PEARL) Color(0xFFF3EEFF) else Color(0xFFF3F7FF),
-            borderSubtle = if (wheelCardAccent != null || useImageLightPalette || useScreenshotLightAccents) animSecondary.copy(alpha = if (neonGlowEnabled) 0.36f else 0.22f) else Color(0xFF000000).copy(alpha = 0.18f),
+            cardSecondary = when {
+                wheelCardAccent != null -> lerp(Color(0xFFF3F7FF), wheelCardAccent, 0.12f)
+                palette == ThemePalette.DESIGN_9_ROYAL_PURPLE_PEARL -> Color(0xFFF3EEFF)
+                else -> Color(0xFFF3F7FF)
+            },
+            borderSubtle = when {
+                wheelCardAccent != null || useImageLightPalette || useScreenshotLightAccents ->
+                    animSecondary.copy(alpha = if (neonGlowEnabled) 0.36f else 0.22f)
+                else -> Color(0xFF000000).copy(alpha = 0.18f)
+            },
             textMuted = wheelText?.copy(alpha = 0.74f) ?: Color(0xFF334155),
             accentHighlight = animPrimary,
             neonGlowEnabled = neonGlowEnabled,

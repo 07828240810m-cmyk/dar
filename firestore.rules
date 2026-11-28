@@ -117,6 +117,10 @@ service cloud.firestore {
              (!('passwordChangeIntervalDays' in data) || (data.passwordChangeIntervalDays is int && data.passwordChangeIntervalDays >= 1 && data.passwordChangeIntervalDays <= 90)) &&
              (!('chatExpiryHours' in data) || (data.chatExpiryHours is int && data.chatExpiryHours in [24, 48])) &&
              (!('customPromotionTitles' in data) || (data.customPromotionTitles is list && data.customPromotionTitles.size() <= 20)) &&
+             (!('adminNotifyScope' in data) || (data.adminNotifyScope is string && data.adminNotifyScope in ['ALL', 'UPDATES_ONLY', 'ALERTS_ONLY', 'MESSAGES_ONLY', 'SPECIFIC_SECTION'])) &&
+             (!('adminNotifyTargetSection' in data) || (data.adminNotifyTargetSection is string && data.adminNotifyTargetSection.size() <= 60)) &&
+             (!('defaultShareApkName' in data) || (data.defaultShareApkName is string && data.defaultShareApkName.size() <= 80)) &&
+             (!('reactionsEnabled' in data) || data.reactionsEnabled is bool) &&
              data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -151,8 +155,10 @@ service cloud.firestore {
              data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
              (!('targetType' in data) || (data.targetType is string && data.targetType in ['ALL', 'USER', 'GRADE', 'SUBJECT'])) &&
              (!('targetValue' in data) || (data.targetValue is string && data.targetValue.size() <= 120)) &&
+             (!('targetSection' in data) || (data.targetSection is string && data.targetSection.size() <= 60)) &&
              (!('scheduledForMillis' in data) || (data.scheduledForMillis is int && data.scheduledForMillis >= 0)) &&
              (!('iconBase64' in data) || (data.iconBase64 is string && data.iconBase64.size() <= 95000)) &&
+             (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 12)) &&
              data.active is bool &&
              data.authorUid is string &&
              data.authorUid.size() >= 1 &&
@@ -364,6 +370,8 @@ service cloud.firestore {
                                    'internalUpdateIncludeSchoolRoster', 'internalUpdateCustomRosterText',
                                    'experimentalLayoutEnabled', 'experimentalLayoutMode',
                                    'passwordChangeIntervalDays', 'chatExpiryHours', 'customPromotionTitles',
+                                   'adminNotifyScope', 'adminNotifyTargetSection',
+                                   'defaultShareApkName', 'reactionsEnabled',
                                    'updatedBy', 'createdAt', 'updatedAt'
                                  ])) ||
                                 (configId == 'promo_banner' &&
@@ -397,20 +405,28 @@ service cloud.firestore {
                          'title', 'body', 'priority', 'active', 'authorUid', 'sentAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'title', 'body', 'priority', 'targetType', 'targetValue', 'scheduledForMillis',
-                         'iconBase64', 'active', 'authorUid', 'authorName', 'sentAt', 'updatedAt'
+                         'title', 'body', 'priority', 'targetType', 'targetValue', 'targetSection',
+                         'scheduledForMillis', 'iconBase64', 'reactions',
+                         'active', 'authorUid', 'authorName', 'sentAt', 'updatedAt'
                        ]);
 
       allow update: if isSignedIn() &&
                        isValidId(notificationId) &&
-                       isValidAdminNotification(incoming()) &&
-                       (isAdmin() || isSubAdminWith('canManageAnnouncements')) &&
-                       incoming().authorUid == existing().authorUid &&
-                       (!('sentAt' in existing()) || incoming().sentAt == existing().sentAt) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'title', 'body', 'priority', 'targetType', 'targetValue', 'scheduledForMillis',
-                         'iconBase64', 'active', 'authorName', 'updatedAt'
-                       ]);
+                       (
+                         (isValidAdminNotification(incoming()) &&
+                          (isAdmin() || isSubAdminWith('canManageAnnouncements')) &&
+                          incoming().authorUid == existing().authorUid &&
+                          (!('sentAt' in existing()) || incoming().sentAt == existing().sentAt) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'body', 'priority', 'targetType', 'targetValue', 'targetSection',
+                            'scheduledForMillis', 'iconBase64', 'reactions',
+                            'active', 'authorName', 'updatedAt'
+                          ])) ||
+                         (existing().active == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
+                          incoming().reactions is map &&
+                          incoming().reactions.size() <= 12)
+                       );
 
       allow delete: if isSignedIn() && isValidId(notificationId) && (isAdmin() || isSubAdminWith('canManageAnnouncements'));
     }
@@ -480,6 +496,122 @@ service cloud.firestore {
                                incoming().keys().hasAll(['ownerUid', 'ts']) &&
                                incoming().keys().hasOnly(['ownerUid', 'ts']);
       allow delete: if false;
+    }
+
+    match /users/{userId}/booklet_projects/{projectId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(projectId) &&
+                       incoming().projectId == projectId &&
+                       incoming().ownerUid == userId &&
+                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+                       incoming().subjectName is string && incoming().subjectName.size() <= 80 &&
+                       incoming().gradeTitle is string && incoming().gradeTitle.size() <= 80 &&
+                       incoming().pageCount is int && incoming().pageCount >= 1 && incoming().pageCount <= 500 &&
+                       incoming().payloadJson is string && incoming().payloadJson.size() >= 2 && incoming().payloadJson.size() <= 900000 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'projectId', 'ownerUid', 'title', 'subjectName', 'gradeTitle',
+                         'pageCount', 'payloadJson', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'projectId', 'ownerUid', 'title', 'subjectName', 'gradeTitle',
+                         'pageCount', 'payloadJson', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(projectId) &&
+                       incoming().projectId == existing().projectId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160 &&
+                       incoming().subjectName is string && incoming().subjectName.size() <= 80 &&
+                       incoming().gradeTitle is string && incoming().gradeTitle.size() <= 80 &&
+                       incoming().pageCount is int && incoming().pageCount >= 1 && incoming().pageCount <= 500 &&
+                       incoming().payloadJson is string && incoming().payloadJson.size() >= 2 && incoming().payloadJson.size() <= 900000 &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subjectName', 'gradeTitle', 'pageCount', 'payloadJson', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(projectId);
+    }
+
+    match /users/{userId}/booklet_templates/{templateId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(templateId) &&
+                       incoming().templateId == templateId &&
+                       incoming().ownerUid == userId &&
+                       incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120 &&
+                       incoming().categoryTitle is string && incoming().categoryTitle.size() <= 80 &&
+                       incoming().payloadJson is string && incoming().payloadJson.size() >= 2 && incoming().payloadJson.size() <= 200000 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'templateId', 'ownerUid', 'name', 'categoryTitle',
+                         'payloadJson', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'templateId', 'ownerUid', 'name', 'categoryTitle',
+                         'payloadJson', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(templateId) &&
+                       incoming().templateId == existing().templateId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120 &&
+                       incoming().categoryTitle is string && incoming().categoryTitle.size() <= 80 &&
+                       incoming().payloadJson is string && incoming().payloadJson.size() >= 2 && incoming().payloadJson.size() <= 200000 &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'categoryTitle', 'payloadJson', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(templateId);
+    }
+
+    match /users/{userId}/ledger_sync/{syncId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && syncId == 'latest';
+      allow list: if false;
+
+      allow create, update: if isSignedIn() &&
+                               request.auth.uid == userId &&
+                               syncId == 'latest' &&
+                               incoming().syncId == 'latest' &&
+                               incoming().ownerUid == userId &&
+                               incoming().encryptedBlob is string &&
+                               incoming().encryptedBlob.size() >= 16 &&
+                               incoming().encryptedBlob.size() <= 900000 &&
+                               incoming().checksumSha256 is string &&
+                               incoming().checksumSha256.size() == 64 &&
+                               incoming().saltHex is string &&
+                               incoming().saltHex.size() >= 16 &&
+                               incoming().saltHex.size() <= 64 &&
+                               incoming().studentCount is int && incoming().studentCount >= 0 && incoming().studentCount <= 50000 &&
+                               incoming().gradedCount is int && incoming().gradedCount >= 0 && incoming().gradedCount <= 200000 &&
+                               incoming().localMutationMillis is int && incoming().localMutationMillis >= 0 &&
+                               incoming().appVersionCode is int && incoming().appVersionCode >= 1 &&
+                               incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                               incoming().keys().hasAll([
+                                 'syncId', 'ownerUid', 'encryptedBlob', 'checksumSha256', 'saltHex',
+                                 'studentCount', 'gradedCount', 'localMutationMillis', 'appVersionCode', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'syncId', 'ownerUid', 'encryptedBlob', 'checksumSha256', 'saltHex',
+                                 'studentCount', 'gradedCount', 'localMutationMillis', 'appVersionCode', 'updatedAt'
+                               ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && syncId == 'latest';
     }
 
     // 5. Polls & Votes
@@ -599,19 +731,36 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(accountKey) && backupId == 'latest';
       allow list: if false;
 
-      allow create, update: if isSignedIn() &&
-                               isValidId(accountKey) &&
-                               backupId == 'latest' &&
-                               isValidTeacherBackup(incoming()) &&
-                               (incoming().ownerUid == request.auth.uid || isAdmin()) &&
-                               incoming().keys().hasAll([
-                                 'encryptedBlob', 'checksumSha256', 'ownerUid',
-                                 'studentCount', 'appVersionCode', 'updatedAt'
-                               ]) &&
-                               incoming().keys().hasOnly([
-                                 'encryptedBlob', 'checksumSha256', 'ownerUid',
-                                 'studentCount', 'appVersionCode', 'updatedAt'
-                               ]);
+      allow create: if isSignedIn() &&
+                       isValidId(accountKey) &&
+                       backupId == 'latest' &&
+                       isValidTeacherBackup(incoming()) &&
+                       ((incoming().ownerUid == request.auth.uid &&
+                         get(/databases/$(database)/documents/teacher_accounts/$(accountKey)).data.ownerUid == request.auth.uid) ||
+                        isAdmin()) &&
+                       incoming().keys().hasAll([
+                         'encryptedBlob', 'checksumSha256', 'ownerUid',
+                         'studentCount', 'appVersionCode', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'encryptedBlob', 'checksumSha256', 'ownerUid',
+                         'studentCount', 'appVersionCode', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(accountKey) &&
+                       backupId == 'latest' &&
+                       isValidTeacherBackup(incoming()) &&
+                       ((existing().ownerUid == request.auth.uid && incoming().ownerUid == existing().ownerUid) ||
+                        isAdmin()) &&
+                       incoming().keys().hasAll([
+                         'encryptedBlob', 'checksumSha256', 'ownerUid',
+                         'studentCount', 'appVersionCode', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'encryptedBlob', 'checksumSha256', 'ownerUid',
+                         'studentCount', 'appVersionCode', 'updatedAt'
+                       ]);
 
       allow delete: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
     }
@@ -855,6 +1004,7 @@ service cloud.firestore {
                        (!('deletedForUids' in incoming()) || (incoming().deletedForUids is list && incoming().deletedForUids.size() <= 200)) &&
                        (!('deliveredToUids' in incoming()) || (incoming().deliveredToUids is list && incoming().deliveredToUids.size() <= 200)) &&
                        (!('readByUids' in incoming()) || (incoming().readByUids is list && incoming().readByUids.size() <= 200)) &&
+                       (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 12)) &&
                        (incoming().messageText.size() >= 1 || ('imageBase64' in incoming() && incoming().imageBase64.size() >= 1)) &&
                        incoming().expiresAtMillis is int && incoming().expiresAtMillis > 0 &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
@@ -866,19 +1016,20 @@ service cloud.firestore {
                          'recipientAccountKey', 'recipientUid', 'recipientName',
                          'specialtyId', 'gradeId', 'messageText',
                          'imageBase64', 'imageExpiresAtMillis', 'editedAtMillis',
-                         'deletedForAll', 'deletedForUids', 'deliveredToUids', 'readByUids',
+                         'deletedForAll', 'deletedForUids', 'deliveredToUids', 'readByUids', 'reactions',
                          'expiresAtMillis', 'createdAt'
                        ]);
 
       allow update: if isSignedIn() &&
                        isValidId(msgId) &&
                        incoming().senderUid == existing().senderUid &&
+                       (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 12)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'messageText', 'imageBase64', 'editedAtMillis',
-                         'deletedForAll', 'deletedForUids', 'deliveredToUids', 'readByUids'
+                         'deletedForAll', 'deletedForUids', 'deliveredToUids', 'readByUids', 'reactions'
                        ]) &&
                        (existing().senderUid == request.auth.uid ||
-                        incoming().diff(existing()).affectedKeys().hasOnly(['deletedForUids', 'deliveredToUids', 'readByUids']));
+                        incoming().diff(existing()).affectedKeys().hasOnly(['deletedForUids', 'deliveredToUids', 'readByUids', 'reactions']));
 
       allow delete: if isSignedIn() &&
                        (isAdmin() ||
@@ -982,6 +1133,7 @@ service cloud.firestore {
                        incoming().fileSizeBytes is int && incoming().fileSizeBytes >= 5 && incoming().fileSizeBytes <= 6000000 &&
                        incoming().chunkCount is int && incoming().chunkCount >= 1 && incoming().chunkCount <= 16 &&
                        incoming().downloadCount is int && incoming().downloadCount == 0 &&
+                       (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 12)) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        incoming().keys().hasAll([
@@ -992,7 +1144,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'title', 'subjectTitle', 'gradeId', 'uploaderUid', 'teacherName',
                          'description', 'fileName', 'mimeType', 'fileSizeBytes', 'chunkCount',
-                         'downloadCount', 'createdAt', 'updatedAt'
+                         'downloadCount', 'reactions', 'createdAt', 'updatedAt'
                        ]);
 
       allow update: if isSignedIn() &&
@@ -1004,6 +1156,9 @@ service cloud.firestore {
                           incoming().downloadCount <= existing().downloadCount + 1 &&
                           incoming().updatedAt is timestamp &&
                           incoming().updatedAt <= request.time) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
+                          incoming().reactions is map &&
+                          incoming().reactions.size() <= 12) ||
                          ((existing().uploaderUid == request.auth.uid || isAdmin() || isSubAdminWith('canManageRemoteControl')) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectTitle', 'gradeId', 'description', 'updatedAt']) &&
                           incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 160 &&

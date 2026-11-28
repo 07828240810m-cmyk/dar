@@ -3,9 +3,11 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import com.example.data.FirebaseUpdateAndNotificationsRepository
 import com.example.model.AppState
 import com.example.model.GradeLevel
@@ -30,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class ExampleRobolectricTest {
 
   @get:Rule
@@ -171,6 +173,45 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("color_wheel_target_buttons").assertIsDisplayed()
     composeTestRule.onNodeWithTag("color_wheel_target_background").assertIsDisplayed()
     composeTestRule.onNodeWithTag("color_wheel_target_cards_data").assertIsDisplayed()
+  }
+
+  @Test
+  fun `classic midnight neon dashboard renders hero wave live banner and section tiles`() {
+    val state = AppState(
+      profile = TeacherProfile(
+        teacherName = "أ. مصطفى",
+        schoolName = "مدرستي",
+        teacherSelectedOnStartup = true
+      )
+    )
+    composeTestRule.setContent {
+      TeacherLedgerTheme(
+        palette = state.profile.themePalette,
+        darkTheme = state.profile.isDarkMode
+      ) {
+        com.example.ui.screens.DashboardScreen(
+          state = state,
+          activeDayPeriod = null to null,
+          nowMillis = System.currentTimeMillis(),
+          onOpenTab = {},
+          onOpenTool = {},
+          onUpdateTeacherIdentity = { _, _, _, _, _ -> },
+          onSelectStartupTeacher = { _, _, _, _ -> },
+          onMarkStartupHandled = {},
+          onSetLedgerActivation = { _, _ -> },
+          onInspectStudent = {},
+          onToggleDarkMode = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dashboard_theme_toggle").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dashboard_notifications_btn").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("header_settings_btn").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("live_lesson_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dashboard_lazy_column")
+      .performScrollToNode(hasTestTag("tool_card_DAILY_LEDGER"))
+    composeTestRule.onNodeWithTag("tool_card_DAILY_LEDGER").assertIsDisplayed()
   }
 }
 
